@@ -1,0 +1,13 @@
+1.node_modules/
+node_modules*
+**/node_modules/
+.expo/
+.stitch/
+.claude/
+android/
+ios/
+web-build/
+dist/
+*.apk
+*.aab
+.git/
