@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.bikelo.app",
+      "bundleIdentifier": "com.bikeLo.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "BikeloApp needs camera access to take photos of bikes and spare parts.",
@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "package": "com.bikelo.app",
+      "package": "com.bikeLo.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
