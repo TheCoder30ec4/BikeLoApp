@@ -12,8 +12,6 @@ on:
         type: choice
         options: [production, staging]
         default: production
-  push:
-    branches: [ci/build-apk]
 
 jobs:
   apk:

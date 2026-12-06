@@ -51,3 +51,5 @@ EAS profiles are in `eas.json`. Each profile sets its own `EXPO_PUBLIC_API_URL`:
 | `preview` | `https://staging-api.2rueprice.com` | Internal APK |
 | `production` | `https://api.2rueprice.com` | Android app bundle, iOS Release |
 
+
+Sideload APKs: Actions → **build-apk** → Run workflow (production or staging). Play Store releases: see [docs/RELEASE.md](docs/RELEASE.md).
