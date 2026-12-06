@@ -47,8 +47,7 @@ EAS profiles are in `eas.json`. Each profile sets its own `EXPO_PUBLIC_API_URL`:
 
 | Profile | API URL | Output |
 |---|---|---|
-| `development` | staging (placeholder, owner must replace) | Internal dev client |
-| `preview` | staging (placeholder, owner must replace) | Internal APK |
+| `development` | `https://staging-api.2rueprice.com` | Internal dev client |
+| `preview` | `https://staging-api.2rueprice.com` | Internal APK |
 | `production` | `https://api.2rueprice.com` | Android app bundle, iOS Release |
 
-Replace the `STAGING-URL-FROM-OWNER` placeholder in `eas.json` with the real staging API URL before building those profiles.

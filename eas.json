@@ -6,14 +6,14 @@
   "build": {
     "development": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://STAGING-URL-FROM-OWNER.invalid"
+        "EXPO_PUBLIC_API_URL": "https://staging-api.2rueprice.com"
       },
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://STAGING-URL-FROM-OWNER.invalid"
+        "EXPO_PUBLIC_API_URL": "https://staging-api.2rueprice.com"
       },
       "distribution": "internal",
       "android": {

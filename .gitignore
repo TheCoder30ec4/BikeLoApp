@@ -51,3 +51,6 @@ app-example
 
 # test coverage
 coverage/
+
+# local APK downloads
+builds/
