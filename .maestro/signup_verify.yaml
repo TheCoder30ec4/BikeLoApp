@@ -2,25 +2,52 @@ appId: com.bikeLo.app
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:
     id: "profile-login"
 - tapOn:
     id: "login-to-signup"
+- scrollUntilVisible:
+    element:
+      id: "signup-name"
+    direction: DOWN
 - tapOn:
     id: "signup-name"
 - inputText: "QA Bot"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signup-email"
+    direction: DOWN
 - tapOn:
     id: "signup-email"
 - inputText: "${SIGNUP_EMAIL}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signup-password"
+    direction: DOWN
 - tapOn:
     id: "signup-password"
 - inputText: "${QA_USER_PASSWORD}"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signup-phone"
+    direction: DOWN
 - tapOn:
     id: "signup-phone"
 - inputText: "9876543210"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signup-submit"
+    direction: DOWN
 - tapOn:
     id: "signup-submit"
 - extendedWaitUntil:

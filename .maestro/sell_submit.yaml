@@ -2,6 +2,10 @@ appId: com.bikeLo.app
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:
@@ -9,6 +13,7 @@ appId: com.bikeLo.app
 - tapOn:
     id: "login-email"
 - inputText: "${QA_USER_EMAIL}"
+- hideKeyboard
 - tapOn:
     id: "login-password"
 - inputText: "${QA_USER_PASSWORD}"
@@ -21,22 +26,52 @@ appId: com.bikeLo.app
     timeout: 20000
 - tapOn:
     id: "tab-sell"
+- scrollUntilVisible:
+    element:
+      id: "sell-model"
+    direction: DOWN
 - tapOn:
     id: "sell-model"
 - inputText: "Maestro QA Bike"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "sell-year"
+    direction: DOWN
 - tapOn:
     id: "sell-year"
 - inputText: "2018"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "sell-owners"
+    direction: DOWN
 - tapOn:
     id: "sell-owners"
 - inputText: "1"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "sell-insurance-yes"
+    direction: DOWN
 - tapOn:
     id: "sell-insurance-yes"
+- scrollUntilVisible:
+    element:
+      id: "sell-finance-no"
+    direction: DOWN
 - tapOn:
     id: "sell-finance-no"
+- scrollUntilVisible:
+    element:
+      id: "sell-rc-yes"
+    direction: DOWN
 - tapOn:
     id: "sell-rc-yes"
+- scrollUntilVisible:
+    element:
+      id: "sell-submit"
+    direction: DOWN
 - tapOn:
     id: "sell-submit"
 - extendedWaitUntil:

@@ -28,7 +28,7 @@ This rebuilds the existing app onto the **production API that the website uses**
 | Env | API base | Use |
 |---|---|---|
 | production | `https://api.2rueprice.com` | store builds |
-| staging | the staging API URL from Coolify (`develop` branch auto-deploys); ask the owner for the current URL | `preview` EAS profile, QA |
+| staging | `https://staging-api.2rueprice.com` (`develop` branch auto-deploys; public, so GitHub Actions can reach it) | `preview` EAS profile, QA, CI e2e |
 | local | `http://<LAN-IP>:8000` (backend `uv run uvicorn main:app --host 0.0.0.0`) | dev on device |
 
 - Read the base from `process.env.EXPO_PUBLIC_API_URL`. Default to `https://api.2rueprice.com`, and strip any trailing `/`.
@@ -453,7 +453,9 @@ QA credentials come from the owner and go into the Maestro env (`-e`), **never i
 
 ### 8.6 CI (`.github/workflows/app-ci.yml`)
 - On push and PR: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test -- --coverage`, and `npx expo-doctor`.
-- Maestro runs locally or on EAS Workflows. It isn't required in CI for now.
+- **API smoke job** (fast, no emulator): log in with `QA_USER_*` and `QA_ADMIN_*` against `STAGING_API_URL`, call `/healthz`, `/bikes/`, `/users/me`, and assert the response shapes the app relies on (uuid ids, relative image urls).
+- **E2E job** on `ubuntu-latest`: build a debug APK with `EXPO_PUBLIC_API_URL=${{ secrets.STAGING_API_URL }}`, boot an emulator with `reactivecircus/android-emulator-runner@v2` (API 34, x86_64, KVM enabled), install Maestro and run `maestro test .maestro -e QA_USER_EMAIL=... -e QA_USER_PASSWORD=... -e QA_ADMIN_EMAIL=... -e QA_ADMIN_PASSWORD=...` from secrets. Upload screenshots and the Maestro report as artifacts. Run it on PRs to `main` and on manual dispatch, not on every push.
+- Secrets used: `STAGING_API_URL`, `QA_USER_EMAIL`, `QA_USER_PASSWORD`, `QA_ADMIN_EMAIL`, `QA_ADMIN_PASSWORD`. Never print them in logs. Flows that create data (sell, insurance, admin edit) must clean up or restore what they changed.
 
 ---
 

@@ -143,6 +143,28 @@ describe('admin bike form', () => {
     expect(screen.queryByTestId('bike-image-add')).toBeNull();
   });
 
+  it('an existing ad keeps exactly 1 photo: no add button, note shown', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: ID });
+    server.use(http.get(U(`/bikes/${ID}`), () => HttpResponse.json(mkBike(1, { is_ad: true }))));
+    await mount(<BikeFormScreen />);
+    expect(await screen.findByTestId('bike-image-count')).toHaveTextContent('1/1');
+    expect(screen.getByTestId('bike-form-ad-note')).toBeTruthy();
+    expect(screen.queryByTestId('bike-image-add')).toBeNull();
+  });
+
+  it('a new ad needs exactly 1 photo and picks at most 1', async () => {
+    const posted = jest.fn();
+    server.use(http.post(U('/bikes/'), () => (posted(), HttpResponse.json(mkBike(1)))));
+    pick(asset(1));
+    await mount(<BikeFormScreen />);
+    await fireEvent(await screen.findByTestId('bike-form-is-ad'), 'valueChange', true);
+    await fireEvent.press(screen.getByTestId('bike-image-add'));
+    expect(picker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ selectionLimit: 1 }));
+    expect(await screen.findByTestId('bike-image-count')).toHaveTextContent('1/1');
+    expect(screen.queryByTestId('bike-image-add')).toBeNull();
+    expect(posted).not.toHaveBeenCalled();
+  });
+
   it('shows 413 as Image too large (max 5 MB)', async () => {
     jest.mocked(useLocalSearchParams).mockReturnValue({ id: ID });
     serveBike(1);

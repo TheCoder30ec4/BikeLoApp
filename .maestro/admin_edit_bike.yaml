@@ -1,9 +1,15 @@
 appId: com.bikeLo.app
 ---
 # Requires QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD (admin role on staging).
-# Assumes the first bike has one photo before the test, so bike-image-delete-1 is the photo added here.
+# The workflow also snapshots and restores bikes via the API as a safety net.
+# Uses bike row ${E2E_BIKE_INDEX}: the first non-ad bike with 1-5 photos, chosen by the snapshot step. Edits its price and restores it; adds one photo (fixture pushed to
+# /sdcard/Pictures by the workflow) and deletes that same photo. Works for any starting photo count < 6.
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:
@@ -11,6 +17,7 @@ appId: com.bikeLo.app
 - tapOn:
     id: "login-email"
 - inputText: "${QA_ADMIN_EMAIL}"
+- hideKeyboard
 - tapOn:
     id: "login-password"
 - inputText: "${QA_ADMIN_PASSWORD}"
@@ -29,50 +36,102 @@ appId: com.bikeLo.app
     visible:
       id: "admin-bikes-list"
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "admin-bike-row-${E2E_BIKE_INDEX}"
+    direction: DOWN
 - tapOn:
-    id: "admin-bike-row-0"
+    id: "admin-bike-row-${E2E_BIKE_INDEX}"
 - extendedWaitUntil:
     visible:
-      id: "bike-form-price"
+      id: "bike-image-count"
     timeout: 20000
-# Remember the current price so it can be restored at the end.
+
+# 1. Photos: add one through the Android photo picker, then delete that same one.
+#    The new photo lands at index = current count ("3/6" -> 3).
+- copyTextFrom:
+    id: "bike-image-count"
+- evalScript: ${output.newIdx = parseInt(maestro.copiedText, 10)}
+- tapOn:
+    id: "bike-image-add"
+- extendedWaitUntil:
+    visible:
+      id: "com.google.android.providers.media.module:id/icon_thumbnail"
+    timeout: 15000
+- tapOn:
+    id: "com.google.android.providers.media.module:id/icon_thumbnail"
+    index: 0
+- runFlow:
+    when:
+      visible:
+        id: "com.google.android.providers.media.module:id/button_add"
+    commands:
+      - tapOn:
+          id: "com.google.android.providers.media.module:id/button_add"
+- extendedWaitUntil:
+    visible:
+      id: "bike-image-delete-${output.newIdx}"
+    timeout: 30000
+- tapOn:
+    id: "bike-image-delete-${output.newIdx}"
+- tapOn:
+    id: "android:id/button1"
+- extendedWaitUntil:
+    notVisible:
+      id: "bike-image-delete-${output.newIdx}"
+    timeout: 15000
+
+# 2. Price: remember it, save a new one (saving returns to the list).
+- scrollUntilVisible:
+    element:
+      id: "bike-form-price"
+    direction: DOWN
 - copyTextFrom:
     id: "bike-form-price"
+- evalScript: ${output.price = maestro.copiedText}
 - tapOn:
     id: "bike-form-price"
 - eraseText: 20
 - inputText: "100000"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bike-form-submit"
+    direction: DOWN
 - tapOn:
     id: "bike-form-submit"
 - extendedWaitUntil:
     visible:
-      id: "toast"
-    timeout: 10000
-# Add a photo from the gallery (fixture pushed to /sdcard/Pictures by the workflow).
+      id: "admin-bikes-list"
+    timeout: 20000
+
+# 3. Reopen: the new price was saved; put the original back.
+- scrollUntilVisible:
+    element:
+      id: "admin-bike-row-${E2E_BIKE_INDEX}"
+    direction: DOWN
 - tapOn:
-    id: "bike-image-add"
-- tapOn: "bike_photo.png"
-- extendedWaitUntil:
-    visible:
-      id: "bike-image-delete-1"
-    timeout: 15000
-- tapOn:
-    id: "bike-image-delete-1"
-- tapOn: "Delete"
-- extendedWaitUntil:
-    visible:
-      id: "bike-image-count"
-    timeout: 10000
-# Restore the original price.
+    id: "admin-bike-row-${E2E_BIKE_INDEX}"
+- scrollUntilVisible:
+    element:
+      id: "bike-form-price"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: "bike-form-price"
+    text: "100000"
 - tapOn:
     id: "bike-form-price"
 - eraseText: 20
-- inputText: "${maestro.copiedText}"
+- inputText: "${output.price}"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bike-form-submit"
+    direction: DOWN
 - tapOn:
     id: "bike-form-submit"
 - extendedWaitUntil:
     visible:
-      id: "toast"
-    timeout: 10000
+      id: "admin-bikes-list"
+    timeout: 20000
