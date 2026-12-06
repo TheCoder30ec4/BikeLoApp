@@ -15,4 +15,5 @@ maestro test .maestro \
   -e QA_ADMIN_EMAIL="$QA_ADMIN_EMAIL" \
   -e QA_ADMIN_PASSWORD="$QA_ADMIN_PASSWORD" \
   -e SIGNUP_EMAIL="$SIGNUP_EMAIL" \
+  -e E2E_BIKE_INDEX="${E2E_BIKE_INDEX:-0}" \
   --format junit --output maestro-report.xml

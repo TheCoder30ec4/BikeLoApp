@@ -81,14 +81,17 @@ export function BikeForm({ bike }: { bike?: Bike }) {
     qc.invalidateQueries({ queryKey: qk.bikes });
   };
 
+  // The API keeps an ad at exactly 1 photo: created with one, never added to.
+  const photoMax = (bike ? bike.is_ad : isAd) ? 1 : MAX_BIKE_IMAGES;
+
   const onAdd = () =>
     run(async () => {
-      const picked = await pickImages(MAX_BIKE_IMAGES, images.length);
+      const picked = await pickImages(photoMax, images.length);
       if (!picked) return;
       if (picked.error) toast.show(picked.error, 'error');
       if (!picked.files.length) return;
       if (!bike) {
-        setLocal((l) => [...l, ...picked.files].slice(0, MAX_BIKE_IMAGES));
+        setLocal((l) => [...l, ...picked.files].slice(0, photoMax));
         setErrors((e) => ({ ...e, images: undefined }));
         return;
       }
@@ -136,6 +139,7 @@ export function BikeForm({ bike }: { bike?: Bike }) {
       if (o === null) errs.ownership = 'Enter a whole number, 1 or more';
       if (p === null) errs.price = 'Enter the price in whole rupees';
       if (!bike && local.length < 1) errs.images = 'Add at least one photo';
+      else if (!bike && isAd && local.length !== 1) errs.images = 'An ad needs exactly 1 photo';
       setErrors(errs);
       setFormError(null);
       if (Object.keys(errs).length || y === null || k === null || o === null || p === null) return;
@@ -189,13 +193,18 @@ export function BikeForm({ bike }: { bike?: Bike }) {
         </Text>
         <BikeImageManager
           images={images}
-          max={MAX_BIKE_IMAGES}
+          max={photoMax}
           minKeep={bike ? 1 : 0}
           busy={busy}
           onAdd={onAdd}
           onDelete={onDelete}
           onBlockedDelete={() => toast.show(MIN_PHOTO, 'error')}
         />
+        {bike?.is_ad ? (
+          <Text testID="bike-form-ad-note" variant="small" color="muted">
+            Ads keep exactly 1 photo.
+          </Text>
+        ) : null}
         {errors.images ? (
           <Text color="danger" accessibilityRole="alert">
             {errors.images}

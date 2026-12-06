@@ -6,7 +6,7 @@
 //   node scripts/e2e-api.mjs restore <file>     as admin, put back changed prices and delete images added since
 // Env: STAGING_API_URL, QA_USER_EMAIL, QA_USER_PASSWORD, QA_ADMIN_EMAIL, QA_ADMIN_PASSWORD
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 const need = (k) => {
   // Plain Node script, not bundled by Expo, so dynamic env access is fine here.
@@ -98,7 +98,11 @@ async function snapshot(file) {
   assert.equal(r.status, 200, `/bikes/ returned ${r.status}`);
   const snap = r.data.map((b) => ({ id: b.id, price: b.price, imageIds: b.images.map((i) => i.id) }));
   writeFileSync(file, JSON.stringify(snap));
-  console.log(`snapshot: ${snap.length} bikes`);
+  // admin_edit_bike needs a bike that accepts a new photo: not an ad (ads keep exactly 1) and < 6 photos.
+  const idx = r.data.findIndex((b) => !b.is_ad && b.images.length >= 1 && b.images.length < 6);
+  assert.ok(idx >= 0, 'no non-ad bike with 1-5 photos on staging for admin_edit_bike');
+  if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `E2E_BIKE_INDEX=${idx}\n`);
+  console.log(`snapshot: ${snap.length} bikes; admin_edit_bike uses row ${idx}`);
 }
 
 async function restore(file) {

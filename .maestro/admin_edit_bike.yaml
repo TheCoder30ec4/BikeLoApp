@@ -2,7 +2,7 @@ appId: com.bikeLo.app
 ---
 # Requires QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD (admin role on staging).
 # The workflow also snapshots and restores bikes via the API as a safety net.
-# Edits the first bike's price and restores it; adds one photo (fixture pushed to
+# Uses bike row ${E2E_BIKE_INDEX}: the first non-ad bike with 1-5 photos, chosen by the snapshot step. Edits its price and restores it; adds one photo (fixture pushed to
 # /sdcard/Pictures by the workflow) and deletes that same photo. Works for any starting photo count < 6.
 - launchApp:
     clearState: true
@@ -36,8 +36,12 @@ appId: com.bikeLo.app
     visible:
       id: "admin-bikes-list"
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "admin-bike-row-${E2E_BIKE_INDEX}"
+    direction: DOWN
 - tapOn:
-    id: "admin-bike-row-0"
+    id: "admin-bike-row-${E2E_BIKE_INDEX}"
 - extendedWaitUntil:
     visible:
       id: "bike-image-count"
@@ -102,8 +106,12 @@ appId: com.bikeLo.app
     timeout: 20000
 
 # 3. Reopen: the new price was saved; put the original back.
+- scrollUntilVisible:
+    element:
+      id: "admin-bike-row-${E2E_BIKE_INDEX}"
+    direction: DOWN
 - tapOn:
-    id: "admin-bike-row-0"
+    id: "admin-bike-row-${E2E_BIKE_INDEX}"
 - scrollUntilVisible:
     element:
       id: "bike-form-price"
