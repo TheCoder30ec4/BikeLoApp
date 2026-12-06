@@ -54,3 +54,7 @@ coverage/
 
 # local APK downloads
 builds/
+
+# Google service account keys (<project>-<12 hex>.json)
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+*service-account*.json

@@ -29,13 +29,15 @@
       },
       "ios": {
         "buildConfiguration": "Release"
-      }
+      },
+      "autoIncrement": true
     }
   },
   "submit": {
     "production": {
       "android": {
-        "track": "production"
+        "track": "internal",
+        "releaseStatus": "draft"
       }
     }
   }
