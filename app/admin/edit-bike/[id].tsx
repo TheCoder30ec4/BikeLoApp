@@ -8,46 +8,60 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  useColorScheme,
 } from 'react-native';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme, fonts } from '@/src/theme';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { bikesApi } from '@/api/bikes';
-import BikeForm from '@/components/BikeForm';
+import { getBike, updateBike } from '@/src/api/bikes';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import type { Bike } from '@/src/api/types';
+import BikeForm, { type BikeFormValues } from '@/components/BikeForm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function EditBikeScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
-  const { id } = useLocalSearchParams();
+  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const queryClient = useQueryClient();
 
   const { data: bike, isLoading: isFetching } = useQuery({
-    queryKey: ['bike', id],
-    queryFn: () => bikesApi.get(parseInt(id as string)),
+    queryKey: qk.bike(id),
+    queryFn: () => getBike(id),
     enabled: !!id,
-    initialData: () => {
-      const bikes = queryClient.getQueryData<any[]>(['bikes']);
-      return bikes?.find((b: any) => b.id === parseInt(id as string));
-    },
+    initialData: () => queryClient.getQueryData<Bike[]>(qk.bikes)?.find((b) => b.id === id),
   });
 
   const mutation = useMutation({
-    mutationFn: (data: any) => bikesApi.update(parseInt(id as string), data),
+    mutationFn: (v: BikeFormValues) =>
+      updateBike(id, {
+        make: v.make,
+        model_name: v.model_name,
+        description: v.description,
+        year: v.year,
+        km_driven: v.km_driven,
+        ownership: v.ownership,
+        price: v.price,
+        insurance: v.insurance,
+        is_new: v.is_new,
+        is_ad: v.is_ad,
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bikes'] });
-      queryClient.invalidateQueries({ queryKey: ['bike', id] });
+      queryClient.invalidateQueries({ queryKey: qk.bikes });
+      queryClient.invalidateQueries({ queryKey: qk.bike(id) });
       Alert.alert('Success', 'Inventory item updated!', [
         { text: 'OK', onPress: () => router.back() }
       ]);
     },
-    onError: (error) => {
-      Alert.alert('Error', 'Failed to update listing. Please try again.');
-      console.error(error);
-    },
+    onError: (error) => Alert.alert('Error', parseApiError(error)),
   });
 
   return (
@@ -57,7 +71,7 @@ export default function EditBikeScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
             <MaterialIcons name="arrow-back" size={24} color={theme.secondary} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.text, fontFamily: Typography.headline }]}>Edit listing</Text>
+          <Text style={[styles.headerTitle, { color: theme.text, fontFamily: fonts.display }]}>Edit listing</Text>
           <View style={{ width: 32 }} />
         </View>
       </SafeAreaView>

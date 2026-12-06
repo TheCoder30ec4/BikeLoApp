@@ -10,13 +10,13 @@ import {
   Switch,
   ActivityIndicator,
   Alert,
-  Image,
-  useColorScheme,
   Modal,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { MaterialIcons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { resolveImageUrl } from '@/api/bikes';
+import { Image } from 'expo-image';
+import { imageUrl } from '@/src/lib/imageUrl';
+import type { Bike, UploadFile } from '@/src/api/types';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 
@@ -35,16 +35,35 @@ const compressImage = async (uri: string): Promise<string> => {
   }
 };
 
+export interface BikeFormValues {
+  make: string;
+  model_name: string;
+  description: string;
+  year: number;
+  km_driven: number;
+  ownership: number;
+  price: number;
+  insurance: boolean;
+  is_new: boolean;
+  is_ad: boolean;
+  images: UploadFile[];
+}
+
 interface BikeFormProps {
-  initialData?: any;
-  onSubmit: (data: any) => void;
+  initialData?: Bike;
+  onSubmit: (data: BikeFormValues) => void;
   isLoading: boolean;
   submitLabel: string;
 }
 
 export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel }: BikeFormProps) {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
 
   const [formData, setFormData] = useState({
     make: initialData?.make || '',
@@ -57,8 +76,9 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
     is_new: initialData?.is_new ?? false,
     description: initialData?.description || '',
     is_ad: initialData?.is_ad ?? false,
-    images: initialData?.images?.map((img: any) => resolveImageUrl(img)).filter(Boolean).join(', ') || '',
   });
+  const [picked, setPicked] = useState<UploadFile[]>([]);
+  const existing = initialData?.images?.map((img) => imageUrl(img.url)) ?? [];
 
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   useEffect(() => {
@@ -74,7 +94,6 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
         is_new: initialData.is_new ?? false,
         description: initialData.description || '',
         is_ad: initialData.is_ad ?? false,
-        images: initialData.images?.map((img: any) => resolveImageUrl(img)).filter(Boolean).join(', ') || '',
       });
     }
   }, [initialData]);
@@ -106,8 +125,7 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
       }
     }
 
-    const allImages = formData.images.split(',').map((s: string) => s.trim()).filter((s: string) => s !== '');
-    const data = {
+    const data: BikeFormValues = {
       ...formData,
       make: isAd ? 'Advertisement' : formData.make,
       year: isAd ? 1900 : (parseInt(formData.year) || 0),
@@ -115,7 +133,7 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
       ownership: isAd ? 1 : (parseInt(formData.ownership) || 1),
       price: isAd ? 0 : (parseInt(formData.price) || 0),
       insurance: isAd ? false : formData.insurance,
-      images: isAd ? allImages.slice(0, 1) : allImages,
+      images: isAd ? picked.slice(0, 1) : picked,
     };
     onSubmit(data);
   };
@@ -149,14 +167,18 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
     }
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      const currentImages = formData.images ? formData.images.split(',').map(s => s.trim()).filter(Boolean) : [];
       const maxImages = isAd ? 1 : 6;
-      if (currentImages.length >= maxImages) {
+      if (existing.length + picked.length >= maxImages) {
         Alert.alert('Limit reached', isAd ? 'Advertisement allows only 1 image.' : 'Maximum capacity of 6 images reached.');
         return;
       }
-      const newUri = await compressImage(result.assets[0].uri);
-      setFormData({ ...formData, images: [...currentImages, newUri].join(', ') });
+      const asset = result.assets[0];
+      const newUri = await compressImage(asset.uri);
+      const compressed = newUri !== asset.uri;
+      const type = compressed ? 'image/jpeg' : asset.mimeType ?? 'image/jpeg';
+      const ext = type.split('/')[1] === 'jpeg' ? 'jpg' : type.split('/')[1] ?? 'jpg';
+      const name = compressed || !asset.fileName ? `bike_photo_${picked.length + 1}.${ext}` : asset.fileName;
+      setPicked([...picked, { uri: newUri, name, type }]);
     }
   };
 
@@ -172,12 +194,8 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
     );
   };
 
-  const currentImagesList = formData.images ? formData.images.split(',').map(s => s.trim()).filter(Boolean) : [];
-
   const handleRemoveImage = (indexToRemove: number) => {
-    const updated = [...currentImagesList];
-    updated.splice(indexToRemove, 1);
-    setFormData({ ...formData, images: updated.join(', ') });
+    setPicked(picked.filter((_, i) => i !== indexToRemove));
   };
 
   return (
@@ -366,16 +384,22 @@ export default function BikeForm({ initialData, onSubmit, isLoading, submitLabel
         </TouchableOpacity>
 
         {/* Thumbnail Preview Area */}
-        {currentImagesList.length > 0 && (
+        {existing.length + picked.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.thumbnailScroll}>
-            {currentImagesList.map((uri, index) => (
-              <View key={index} style={styles.thumbnailContainer}>
-                <Image source={{ uri }} style={[styles.thumbnailImage, { borderColor: 'rgba(255,255,255,0.1)' }]} />
+            {existing.map((uri) => (
+              <View key={uri} style={styles.thumbnailContainer}>
+                <Image source={{ uri }} style={[styles.thumbnailImage, { borderColor: colors.line }]} />
+              </View>
+            ))}
+            {picked.map((f, index) => (
+              <View key={f.uri} style={styles.thumbnailContainer}>
+                <Image source={{ uri: f.uri }} style={[styles.thumbnailImage, { borderColor: colors.line }]} />
                 <TouchableOpacity
                   style={[styles.thumbnailRemoveBtn, { backgroundColor: theme.primary }]}
                   onPress={() => handleRemoveImage(index)}
+                  accessibilityLabel="Remove photo"
                 >
-                  <MaterialIcons name="close" size={14} color="#fff" />
+                  <MaterialIcons name="close" size={14} color={colors.primaryText} />
                 </TouchableOpacity>
               </View>
             ))}

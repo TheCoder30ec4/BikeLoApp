@@ -7,50 +7,49 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  useColorScheme,
   StatusBar,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
-import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { useTheme } from '@/src/theme';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { partsApi } from '@/api/parts';
-import PartForm from '@/components/PartForm';
+import { createPart } from '@/src/api/parts';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import PartForm, { type PartFormValues } from '@/components/PartForm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 
 export default function AddPartScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: partsApi.create,
+    mutationFn: (v: PartFormValues) =>
+      createPart({
+        name: v.name,
+        brand: v.brand,
+        compatible_models: v.compatible_models,
+        price: v.price,
+        condition: v.condition,
+        description: v.description,
+        is_available: v.is_available,
+        images: v.images,
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['spare-parts'] });
+      queryClient.invalidateQueries({ queryKey: qk.parts });
       Alert.alert('Success ✨', 'New spare part has been added to the catalog.', [
         { text: 'View Inventory', onPress: () => router.back() }
       ]);
     },
-    onError: async (error: any) => {
-      let errMsg = 'Failed to add spare part. Please check the data and try again.';
-      try {
-        if (error.json) {
-          const errData = await error.json();
-          if (errData.detail) {
-            errMsg = Array.isArray(errData.detail) 
-              ? errData.detail.map((d: any) => `${d.loc.join('.')}: ${d.msg}`).join('\n')
-              : errData.detail;
-          }
-        }
-      } catch (e) {
-        console.error('Error parsing error:', e);
-      }
-      
-      Alert.alert('Submission Failed', errMsg);
-      console.error('Submission error:', error);
-    },
+    onError: (error) => Alert.alert('Submission Failed', parseApiError(error, { maxMb: 5 })),
   });
 
   return (

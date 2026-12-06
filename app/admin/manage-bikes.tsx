@@ -5,42 +5,49 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Image,
   Alert,
   ActivityIndicator,
-  useColorScheme,
 } from 'react-native';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme, fonts } from '@/src/theme';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { bikesApi, resolveImageUrl } from '@/api/bikes';
+import { Image } from 'expo-image';
+import { listBikes, deleteBike } from '@/src/api/bikes';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import { firstImageUrl } from '@/src/lib/imageUrl';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
 export default function ManageBikesScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const { data: bikes, isLoading, isError, refetch } = useQuery({
-    queryKey: ['bikes'],
-    queryFn: bikesApi.list,
+    queryKey: qk.bikes,
+    queryFn: listBikes,
   });
 
   const deleteMutation = useMutation({
-    mutationFn: bikesApi.delete,
+    mutationFn: deleteBike,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bikes'] });
+      queryClient.invalidateQueries({ queryKey: qk.bikes });
       Alert.alert('Success', 'Inventory item removed.');
     },
-    onError: () => {
-      Alert.alert('Error', 'Failed to remove item. Please try again.');
+    onError: (error) => {
+      Alert.alert('Error', parseApiError(error));
     },
   });
 
-  const handleDelete = (id: number) => {
+  const handleDelete = (id: string) => {
     Alert.alert(
       'Remove listing',
       'Are you sure you want to remove this bike from the marketplace?',
@@ -62,7 +69,7 @@ export default function ManageBikesScreen() {
           <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
             <MaterialIcons name="arrow-back" size={24} color={theme.secondary} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.text, fontFamily: Typography.headline }]}>Manage inventory</Text>
+          <Text style={[styles.headerTitle, { color: theme.text, fontFamily: fonts.display }]}>Manage inventory</Text>
           <TouchableOpacity 
             style={styles.addBtnContainer} 
             onPress={() => router.push('/admin/add-bike')}
@@ -99,17 +106,17 @@ export default function ManageBikesScreen() {
         ) : (
           bikes?.map((bike) => (
             <View key={bike.id} style={[styles.bikeCard, { backgroundColor: theme.surfaceContainerLow }]}>
-              <Image 
-                source={{ 
-                  uri: resolveImageUrl(bike.images?.[0]) || 
-                    'https://images.unsplash.com/photo-1558981403-c5f91cbba527?auto=format&fit=crop&w=800&q=80' 
-                }} 
-                style={styles.bikeImg} 
-              />
+              {firstImageUrl(bike.images) ? (
+                <Image source={{ uri: firstImageUrl(bike.images)! }} style={styles.bikeImg} />
+              ) : (
+                <View style={[styles.bikeImg, { backgroundColor: theme.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center' }]}>
+                  <MaterialIcons name="image-not-supported" size={28} color={theme.secondary} />
+                </View>
+              )}
               <View style={styles.bikeInfo}>
-                <Text style={[styles.bikeTitle, { color: theme.text, fontFamily: Typography.headline }]} numberOfLines={1}>{bike.model_name}</Text>
+                <Text style={[styles.bikeTitle, { color: theme.text, fontFamily: fonts.display }]} numberOfLines={1}>{bike.model_name}</Text>
                 <Text style={[styles.bikeSub, { color: theme.secondary }]}>{bike.make} • {bike.year}</Text>
-                <Text style={[styles.bikePrice, { color: theme.primary, fontFamily: Typography.headline }]}>₹{bike.price.toLocaleString()}</Text>
+                <Text style={[styles.bikePrice, { color: theme.primary, fontFamily: fonts.display }]}>₹{bike.price.toLocaleString()}</Text>
               </View>
               <View style={styles.bikeActions}>
                 <TouchableOpacity 

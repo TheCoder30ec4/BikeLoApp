@@ -53,7 +53,7 @@ export function TextField({ label, error, hint, secureToggle, testID, style, con
             accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
             onPress={() => setHidden((h) => !h)}
             hitSlop={8}
-            style={{ position: 'absolute', right: space.md, minHeight: 48, justifyContent: 'center' }}
+            style={{ position: 'absolute', right: space.md, minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <Text variant="small" weight="semibold" color="accentText">
               {hidden ? 'Show' : 'Hide'}

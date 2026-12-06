@@ -9,11 +9,12 @@ import {
   Platform,
   KeyboardAvoidingView,
   Alert,
-  useColorScheme,
 } from 'react-native';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme, fonts } from '@/src/theme';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { Button } from '@/src/components/ui';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const FEATURES = [
@@ -35,8 +36,14 @@ const FEATURES = [
 ];
 
 export default function InsuranceScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors, scheme: colorScheme } = useTheme();
+  const { status, requireAuth } = useAuth();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
 
   const [bikeType, setBikeType] = useState<'New Vehicle' | 'Used Vehicle'>('Used Vehicle');
   const [brand, setBrand] = useState('');
@@ -51,9 +58,18 @@ export default function InsuranceScreen() {
     Alert.alert(
       'Application Submitted',
       'Your insurance application has been submitted. Our team will contact you shortly.',
-      [{ text: 'Great', onPress: () => router.push('/(tabs)/rider-home') }]
+      [{ text: 'Great', onPress: () => router.push('/(tabs)/home') }]
     );
   };
+
+  if (status === 'guest') {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }]}>
+        <Text style={{ color: theme.text, fontFamily: fonts.body, fontSize: 16 }}>Log in to request insurance.</Text>
+        <Button title="Log in" onPress={() => requireAuth('/(tabs)/insurance')} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: theme.surface }]}>
@@ -66,7 +82,7 @@ export default function InsuranceScreen() {
               <View style={[styles.badgeDot, { backgroundColor: theme.primary }]} />
               <Text style={[styles.badgeText, { color: theme.primary }]}>2-wheeler & 4-wheeler</Text>
             </View>
-            <Text style={[styles.editorialTitle, { color: theme.text, fontFamily: Typography.headline }]}>
+            <Text style={[styles.editorialTitle, { color: theme.text, fontFamily: fonts.display }]}>
               Insurance for{'\n'}every vehicle.
             </Text>
             <Text style={[styles.editorialDesc, { color: theme.secondary }]}>
@@ -80,7 +96,7 @@ export default function InsuranceScreen() {
 
             <View style={styles.formSectionHeader}>
               <LinearGradient colors={[theme.primary, '#8B0010']} style={styles.sectionAccent} />
-              <Text style={[styles.formSectionTitle, { color: theme.text, fontFamily: Typography.headline }]}>
+              <Text style={[styles.formSectionTitle, { color: theme.text, fontFamily: fonts.display }]}>
                 Vehicle details
               </Text>
             </View>
@@ -209,7 +225,7 @@ export default function InsuranceScreen() {
                 start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                 style={styles.submitBtn}
               >
-                <Text style={[styles.submitBtnText, { fontFamily: Typography.headline }]}>Submit application</Text>
+                <Text style={[styles.submitBtnText, { fontFamily: fonts.display }]}>Submit application</Text>
                 <MaterialCommunityIcons name="send" size={18} color="#fff" />
               </LinearGradient>
             </TouchableOpacity>

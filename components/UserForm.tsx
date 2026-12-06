@@ -8,44 +8,49 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  useColorScheme,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { MaterialIcons, Feather, Ionicons } from '@expo/vector-icons';
+import type { AdminUserCreateBody, AdminUserUpdateBody, Role, User, UserStatus } from '@/src/api/types';
+
+export type UserFormValues = AdminUserCreateBody | AdminUserUpdateBody;
 
 interface UserFormProps {
-  initialData?: any;
-  onSubmit: (data: any) => void;
+  initialData?: User | null;
+  onSubmit: (data: UserFormValues) => void;
   isLoading: boolean;
   onCancel: () => void;
   isEdit?: boolean;
 }
 
 export default function UserForm({ initialData, onSubmit, isLoading, onCancel, isEdit }: UserFormProps) {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
 
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
     email: initialData?.email || '',
     password: '', // Only for creation usually
     phone: initialData?.phone || '',
-    role: initialData?.role || 'user',
-    status: initialData?.status || 'active',
+    role: (initialData?.role ?? 'user') as Role,
+    status: (initialData?.status ?? 'active') as UserStatus,
   });
 
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showStatusMenu, setShowStatusMenu] = useState(false);
 
-  const roles = [
+  const roles: { label: string; value: Role }[] = [
     { label: 'Standard Agent', value: 'user' },
     { label: 'Platform Admin', value: 'admin' },
-    { label: 'Operational Staff', value: 'staff' },
   ];
 
-  const statuses = [
+  const statuses: { label: string; value: UserStatus }[] = [
     { label: 'Active Entry', value: 'active' },
-    { label: 'Initial Pending', value: 'pending' },
     { label: 'Access Revoked', value: 'inactive' },
   ];
 
@@ -62,13 +67,14 @@ export default function UserForm({ initialData, onSubmit, isLoading, onCancel, i
       return;
     }
 
-    const data = { ...formData };
-    if (isEdit && !data.password) delete data.password;
-    
-    onSubmit(data);
+    if (isEdit) {
+      onSubmit({ name: formData.name, phone: formData.phone, role: formData.role, status: formData.status });
+      return;
+    }
+    onSubmit(formData);
   };
 
-  const renderInput = (label: string, value: string, onChange: (t: string) => void, placeholder: string, secure = false, keyboardText = 'default') => (
+  const renderInput = (label: string, value: string, onChange: (t: string) => void, placeholder: string, secure = false, keyboardText = 'default', editable = true) => (
     <View style={styles.inputContainer}>
       <Text style={[styles.label, { color: theme.secondary }]}>{label}</Text>
       <TextInput
@@ -78,6 +84,7 @@ export default function UserForm({ initialData, onSubmit, isLoading, onCancel, i
         placeholder={placeholder}
         placeholderTextColor={theme.secondary + '60'}
         secureTextEntry={secure}
+        editable={editable}
         keyboardType={keyboardText as any}
       />
     </View>
@@ -97,7 +104,7 @@ export default function UserForm({ initialData, onSubmit, isLoading, onCancel, i
       <View style={styles.formGrid}>
         <View style={styles.row}>
           {renderInput('Full Operational Name', formData.name, (val) => setFormData({...formData, name: val}), 'Ex: John Doe')}
-          {renderInput('Contact Identifier (Email)', formData.email, (val) => setFormData({...formData, email: val}), 'johndoe@example.com', false, 'email-address')}
+          {renderInput('Contact Identifier (Email)', formData.email, (val) => setFormData({...formData, email: val}), 'johndoe@example.com', false, 'email-address', !isEdit)}
         </View>
 
         <View style={styles.row}>

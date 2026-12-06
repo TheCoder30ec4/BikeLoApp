@@ -8,70 +8,78 @@ import {
   Alert,
   ActivityIndicator,
   TextInput,
-  useColorScheme,
   Modal,
   Dimensions,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
-import { MaterialIcons, Feather, Ionicons, FontAwesome } from '@expo/vector-icons';
+import { useTheme } from '@/src/theme';
+import { Feather, Ionicons, FontAwesome } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usersApi, UserDetails } from '@/api/users';
+import { listUsers, createUser, updateUser, deleteUser } from '@/src/api/users';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import type { AdminUserCreateBody, AdminUserUpdateBody, User } from '@/src/api/types';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import UserForm from '@/components/UserForm';
 
 export default function ManageUsersScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserDetails | null>(null);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
 
   const { data: users, isLoading, isError, refetch } = useQuery({
-    queryKey: ['manage-users'],
-    queryFn: usersApi.list,
+    queryKey: qk.users,
+    queryFn: listUsers,
   });
 
   const createMutation = useMutation({
-    mutationFn: usersApi.create,
+    mutationFn: (data: AdminUserCreateBody) => createUser(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['manage-users'] });
+      queryClient.invalidateQueries({ queryKey: qk.users });
       setShowForm(false);
       Alert.alert('Success', 'New personnel record successfully finalized.');
     },
-    onError: (error: any) => {
-      Alert.alert('Provisioning Failed', error?.detail || 'Failed to create user record.');
+    onError: (error) => {
+      Alert.alert('Provisioning Failed', parseApiError(error));
     }
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number, data: any }) => usersApi.update(id, data),
+    mutationFn: ({ id, data }: { id: number; data: AdminUserUpdateBody }) => updateUser(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['manage-users'] });
+      queryClient.invalidateQueries({ queryKey: qk.users });
       setShowForm(false);
       setEditingUser(null);
       Alert.alert('Success', 'Personnel record updated successfully.');
     },
-    onError: (error: any) => {
-      Alert.alert('Update Failed', error?.detail || 'Failed to update user record.');
+    onError: (error) => {
+      Alert.alert('Update Failed', parseApiError(error));
     }
   });
 
   const deleteMutation = useMutation({
-    mutationFn: usersApi.delete,
+    mutationFn: (id: number) => deleteUser(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['manage-users'] });
+      queryClient.invalidateQueries({ queryKey: qk.users });
       Alert.alert('Access Revoked', 'Personnel access has been cleared from the system.');
     },
+    onError: (error) => Alert.alert('Revoke Failed', parseApiError(error)),
   });
 
   const handleRevoke = (id: number, name: string) => {
     Alert.alert(
       'Revoke Access',
-      `Are you sure you want to completely revoke access for ${name}? This action is immediate.`,
+      `Delete ${name}? Their sell and insurance submissions will also be removed. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Revoke Access', style: 'destructive', onPress: () => deleteMutation.mutate(id) }
@@ -88,8 +96,8 @@ export default function ManageUsersScreen() {
     );
   }, [users, searchQuery]);
 
-  const renderUserCard = (user: UserDetails) => (
-    <View key={user.id} style={[styles.userCard, { backgroundColor: '#141414', borderColor: 'rgba(255,255,255,0.05)' }]}>
+  const renderUserCard = (user: User) => (
+    <View key={user.id} style={[styles.userCard, { backgroundColor: colors.surface2, borderColor: colors.line, borderWidth: 1 }]}>
       <View style={styles.cardHeader}>
         <View style={[styles.avatarBox, { backgroundColor: 'rgba(255,255,255,0.05)' }]}>
           <FontAwesome name="user-o" size={24} color={theme.secondary} />
@@ -203,9 +211,9 @@ export default function ManageUsersScreen() {
              onCancel={() => { setShowForm(false); setEditingUser(null); }}
              onSubmit={(data) => {
                if (editingUser) {
-                 updateMutation.mutate({ id: editingUser.id, data });
+                 updateMutation.mutate({ id: editingUser.id, data: data as AdminUserUpdateBody });
                } else {
-                 createMutation.mutate(data);
+                 createMutation.mutate(data as AdminUserCreateBody);
                }
              }}
            />
