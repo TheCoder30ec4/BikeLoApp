@@ -17,6 +17,7 @@ import { listBikes, deleteBike } from '@/src/api/bikes';
 import { qk } from '@/src/api/queryKeys';
 import { parseApiError } from '@/src/api/parseApiError';
 import { firstImageUrl } from '@/src/lib/imageUrl';
+import { formatPrice } from '@/src/lib/formatPrice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -116,7 +117,7 @@ export default function ManageBikesScreen() {
               <View style={styles.bikeInfo}>
                 <Text style={[styles.bikeTitle, { color: theme.text, fontFamily: fonts.display }]} numberOfLines={1}>{bike.model_name}</Text>
                 <Text style={[styles.bikeSub, { color: theme.secondary }]}>{bike.make} • {bike.year}</Text>
-                <Text style={[styles.bikePrice, { color: theme.primary, fontFamily: fonts.display }]}>₹{bike.price.toLocaleString()}</Text>
+                <Text style={[styles.bikePrice, { color: theme.primary, fontFamily: fonts.display }]}>{formatPrice(bike.price)}</Text>
               </View>
               <View style={styles.bikeActions}>
                 <TouchableOpacity 

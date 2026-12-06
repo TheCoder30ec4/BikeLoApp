@@ -17,6 +17,7 @@ import { listParts, deletePart } from '@/src/api/parts';
 import { qk } from '@/src/api/queryKeys';
 import { parseApiError } from '@/src/api/parseApiError';
 import { firstImageUrl } from '@/src/lib/imageUrl';
+import { formatPrice } from '@/src/lib/formatPrice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -116,7 +117,7 @@ export default function ManagePartsScreen() {
               <View style={styles.partInfo}>
                 <Text style={[styles.partTitle, { color: theme.text, fontFamily: fonts.display }]} numberOfLines={1}>{part.name}</Text>
                 <Text style={[styles.partSub, { color: theme.secondary }]}>{part.brand} • {part.condition}</Text>
-                <Text style={[styles.partPrice, { color: theme.primary, fontFamily: fonts.display }]}>₹{part.price.toLocaleString()}</Text>
+                <Text style={[styles.partPrice, { color: theme.primary, fontFamily: fonts.display }]}>{formatPrice(part.price)}</Text>
               </View>
               <View style={styles.partActions}>
                 <TouchableOpacity 

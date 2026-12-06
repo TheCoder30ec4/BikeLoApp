@@ -5,13 +5,8 @@ const ROOT = path.resolve(__dirname, '../..');
 // Legacy files awaiting restyle. Entries may only be removed, never added for new code.
 // The root components/ dir is legacy code that is being replaced by src/components.
 export const LEGACY_PENDING: string[] = [
-  'app/(tabs)/buy.tsx',
-  'app/(tabs)/explore.tsx',
-  'app/(tabs)/index.tsx',
+  // Milestone B rewrites these (admin, sell, insurance, legacy forms); then delete the list.
   'app/(tabs)/insurance.tsx',
-  'app/(tabs)/parts.tsx',
-  'app/(tabs)/profile.tsx',
-  'app/(tabs)/rider-home.tsx',
   'app/(tabs)/sell.tsx',
   'app/admin/add-part.tsx',
   'app/admin/dashboard.tsx',
@@ -20,23 +15,9 @@ export const LEGACY_PENDING: string[] = [
   'app/admin/manage-bikes.tsx',
   'app/admin/manage-parts.tsx',
   'app/admin/manage-users.tsx',
-  'app/bike/[id].tsx',
-  'app/forgot-password.tsx',
-  'app/login.tsx',
-  'app/part/[id].tsx',
-  'app/reset-password.tsx',
-  'app/signup.tsx',
-  'app/verify-otp.tsx',
-  'components/BikeCard.tsx',
   'components/BikeForm.tsx',
-  'components/EditorialHero.tsx',
-  'components/LoadingOverlay.tsx',
-  'components/PartCard.tsx',
   'components/PartForm.tsx',
-  'components/PremiumHeader.tsx',
-  'components/SearchBar.tsx',
   'components/UserForm.tsx',
-  'components/themed-text.tsx',
 ];
 
 const SCAN_DIRS = ['app', 'components', 'src/components'];
