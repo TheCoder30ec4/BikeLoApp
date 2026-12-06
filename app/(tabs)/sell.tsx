@@ -9,11 +9,12 @@ import {
   Platform,
   KeyboardAvoidingView,
   Alert,
-  useColorScheme,
 } from 'react-native';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme, fonts } from '@/src/theme';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { Button } from '@/src/components/ui';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const FEATURES = [
@@ -38,8 +39,14 @@ const FEATURES = [
 ];
 
 export default function SellBikeScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors, scheme: colorScheme } = useTheme();
+  const { status, requireAuth } = useAuth();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
 
   const [model, setModel] = useState('');
   const [year, setYear] = useState('');
@@ -54,7 +61,7 @@ export default function SellBikeScreen() {
     Alert.alert(
       'Bike Listed',
       'Your bike has been submitted. Our experts will review it promptly.',
-      [{ text: 'Great', onPress: () => router.push('/(tabs)/rider-home') }]
+      [{ text: 'Great', onPress: () => router.push('/(tabs)/home') }]
     );
   };
 
@@ -84,6 +91,15 @@ export default function SellBikeScreen() {
     </TouchableOpacity>
   );
 
+  if (status === 'guest') {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }]}>
+        <Text style={{ color: theme.text, fontFamily: fonts.body, fontSize: 16 }}>Log in to sell your bike.</Text>
+        <Button title="Log in" onPress={() => requireAuth('/(tabs)/sell')} />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.container, { backgroundColor: theme.surface }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -95,7 +111,7 @@ export default function SellBikeScreen() {
               <View style={[styles.badgeDot, { backgroundColor: theme.primary }]} />
               <Text style={[styles.badgeText, { color: theme.primary }]}>Sell your vehicle</Text>
             </View>
-            <Text style={[styles.editorialTitle, { color: theme.text, fontFamily: Typography.headline }]}>
+            <Text style={[styles.editorialTitle, { color: theme.text, fontFamily: fonts.display }]}>
               List it.{'\n'}Get paid.
             </Text>
             <Text style={[styles.editorialDesc, { color: theme.secondary }]}>
@@ -109,7 +125,7 @@ export default function SellBikeScreen() {
 
             <View style={styles.formSectionHeader}>
               <LinearGradient colors={[theme.primary, '#8B0010']} style={styles.sectionAccent} />
-              <Text style={[styles.formSectionTitle, { color: theme.text, fontFamily: Typography.headline }]}>
+              <Text style={[styles.formSectionTitle, { color: theme.text, fontFamily: fonts.display }]}>
                 Bike details
               </Text>
             </View>
@@ -192,7 +208,7 @@ export default function SellBikeScreen() {
                   start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                   style={styles.submitBtn}
                 >
-                  <Text style={[styles.submitBtnText, { fontFamily: Typography.headline }]}>List my bike</Text>
+                  <Text style={[styles.submitBtnText, { fontFamily: fonts.display }]}>List my bike</Text>
                   <MaterialIcons name="arrow-forward" size={18} color="#fff" />
                 </LinearGradient>
               </TouchableOpacity>

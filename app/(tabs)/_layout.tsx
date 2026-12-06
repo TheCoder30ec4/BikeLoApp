@@ -1,106 +1,51 @@
 import { Tabs } from 'expo-router';
-import React from 'react';
-
+import { Ionicons } from '@expo/vector-icons';
 import { HapticTab } from '@/components/haptic-tab';
-import { Colors, Typography } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { MaterialIcons } from '@expo/vector-icons';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { useTheme } from '@/src/theme';
+import { fonts } from '@/src/theme/tokens';
 
-import { PremiumHeader } from '@/components/PremiumHeader';
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const TABS: { name: string; title: string; icon: IconName; guarded?: boolean }[] = [
+  { name: 'home', title: 'Home', icon: 'home-outline' },
+  { name: 'buy', title: 'Buy', icon: 'bicycle-outline' },
+  { name: 'parts', title: 'Parts', icon: 'construct-outline' },
+  { name: 'sell', title: 'Sell', icon: 'add-circle-outline', guarded: true },
+  { name: 'insurance', title: 'Insurance', icon: 'shield-checkmark-outline', guarded: true },
+  { name: 'profile', title: 'Profile', icon: 'person-outline' },
+];
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const { userRole } = useAuth();
-  const theme = Colors[colorScheme ?? 'dark'];
-
+  const { colors } = useTheme();
+  const { requireAuth } = useAuth();
   return (
-    <>
-      <PremiumHeader />
-      <Tabs
-        screenOptions={{
-          tabBarActiveTintColor: theme.primary,
-          tabBarInactiveTintColor: theme.secondary,
-          headerShown: false,
-          tabBarButton: HapticTab,
-          tabBarLabelStyle: {
-            fontFamily: Typography.label,
-            fontSize: 10,
-            fontWeight: '600',
-            marginTop: -2,
-            marginBottom: 6,
-          },
-          tabBarStyle: {
-            backgroundColor: theme.surface,
-            borderTopWidth: 0,
-            height: 64,
-            elevation: 0,
-            shadowOpacity: 0,
-            paddingTop: 8,
-          },
-        }}>
-      <Tabs.Screen
-        name="rider-home"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="motorcycle" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="buy"
-        options={{
-          title: 'Buy',
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="storefront" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="parts"
-        options={{
-          title: 'Parts',
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="build" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="sell"
-        options={{
-          title: 'Sell',
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="add-circle-outline" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="insurance"
-        options={{
-          title: 'Insurance',
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="verified-user" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="index"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="admin"
-        options={{
-          title: 'Admin',
-          href: userRole === 'admin' ? '/admin' : null,
-          tabBarIcon: ({ color }) => <MaterialIcons size={22} name="dashboard" color={color} />,
-        }}
-      />
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarButton: HapticTab,
+        tabBarActiveTintColor: colors.accentText,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarLabelStyle: { fontFamily: fonts.bodySemiBold, fontSize: 11 },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line },
+      }}
+    >
+      {TABS.map((t) => (
+        <Tabs.Screen
+          key={t.name}
+          name={t.name}
+          options={{
+            title: t.title,
+            tabBarButtonTestID: `tab-${t.name}`,
+            tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size} color={color} />,
+          }}
+          listeners={
+            t.guarded
+              ? { tabPress: (e) => { if (!requireAuth(`/(tabs)/${t.name}`)) e.preventDefault(); } }
+              : undefined
+          }
+        />
+      ))}
     </Tabs>
-    </>
   );
 }

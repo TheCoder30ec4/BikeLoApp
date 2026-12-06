@@ -5,18 +5,21 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Image,
-  useColorScheme,
 } from 'react-native';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme, fonts } from '@/src/theme';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AdminDashboardScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
 
   const recentRequests = [
@@ -27,7 +30,6 @@ export default function AdminDashboardScreen() {
       status: 'Awaiting QC',
       statusColor: '#ea580c',
       statusBg: 'rgba(234, 88, 12, 0.1)',
-      image: 'https://images.unsplash.com/photo-1558981403-c5f91cbba527',
     },
     {
       id: 2,
@@ -36,7 +38,6 @@ export default function AdminDashboardScreen() {
       status: 'Verify Doc',
       statusColor: '#1d4ed8',
       statusBg: 'rgba(29, 78, 216, 0.1)',
-      image: 'https://images.unsplash.com/photo-1485291571150-772bcfc10da5',
     },
     {
       id: 3,
@@ -45,7 +46,6 @@ export default function AdminDashboardScreen() {
       status: 'Priority',
       statusColor: theme.primary,
       statusBg: 'rgba(255, 180, 171, 0.1)',
-      image: 'https://images.unsplash.com/photo-1599819811279-d5ad9cccf20b',
     },
   ];
 
@@ -58,13 +58,12 @@ export default function AdminDashboardScreen() {
             <TouchableOpacity style={styles.menuBtn} onPress={() => router.back()}>
               <MaterialIcons name="arrow-back" size={24} color={theme.secondary} />
             </TouchableOpacity>
-            <Text style={[styles.brandTitle, { color: theme.primary, fontFamily: Typography.headline }]}>Bike-lo</Text>
+            <Text style={[styles.brandTitle, { color: theme.primary, fontFamily: fonts.display }]}>Bike-lo</Text>
           </View>
           <View style={styles.headerRow}>
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=100&auto=format&fit=crop' }}
-              style={[styles.profileImg, { borderColor: theme.primary }]}
-            />
+            <View style={[styles.profileImg, { borderColor: theme.primary, backgroundColor: theme.surfaceContainerLow, alignItems: 'center', justifyContent: 'center' }]}>
+              <MaterialIcons name="person" size={22} color={theme.secondary} />
+            </View>
           </View>
         </View>
       </SafeAreaView>
@@ -72,7 +71,7 @@ export default function AdminDashboardScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Welcome Header */}
         <View style={styles.welcomeSection}>
-          <Text style={[styles.welcomeTitle, { color: theme.text, fontFamily: Typography.headline }]}>Command center</Text>
+          <Text style={[styles.welcomeTitle, { color: theme.text, fontFamily: fonts.display }]}>Command center</Text>
           <Text style={[styles.welcomeDesc, { color: theme.secondary }]}>Monitoring platform performance and inventory velocity.</Text>
         </View>
 
@@ -84,7 +83,7 @@ export default function AdminDashboardScreen() {
               <Text style={[styles.dataCardTrend, { color: theme.tertiary }]}>+14%</Text>
             </View>
             <Text style={[styles.dataCardLabel, { color: theme.secondary }]}>Total users</Text>
-            <Text style={[styles.dataCardValue, { color: theme.text, fontFamily: Typography.headline }]}>12,842</Text>
+            <Text style={[styles.dataCardValue, { color: theme.text, fontFamily: fonts.display }]}>12,842</Text>
           </View>
           
           <View style={[styles.dataCard, { backgroundColor: theme.surfaceContainerLow }]}>
@@ -93,7 +92,7 @@ export default function AdminDashboardScreen() {
               <Text style={[styles.dataCardTrend, { color: theme.primary }]}>Active</Text>
             </View>
             <Text style={[styles.dataCardLabel, { color: theme.secondary }]}>Bikes listed</Text>
-            <Text style={[styles.dataCardValue, { color: theme.text, fontFamily: Typography.headline }]}>3,491</Text>
+            <Text style={[styles.dataCardValue, { color: theme.text, fontFamily: fonts.display }]}>3,491</Text>
           </View>
 
           <View style={[styles.dataCardSecondary, { backgroundColor: theme.primaryContainer }]}>
@@ -107,7 +106,7 @@ export default function AdminDashboardScreen() {
                 <MaterialIcons name="notification-important" size={24} color="#fff" />
                 <Text style={styles.pendingBadge}>Urgent</Text>
               </View>
-              <Text style={[styles.dataCardValueLarge, { color: '#fff', fontFamily: Typography.headline }]}>42</Text>
+              <Text style={[styles.dataCardValueLarge, { color: '#fff', fontFamily: fonts.display }]}>42</Text>
               <Text style={[styles.dataCardLabel, { color: 'rgba(255,255,255,0.8)' }]}>Pending requests</Text>
             </LinearGradient>
           </View>
@@ -116,7 +115,7 @@ export default function AdminDashboardScreen() {
         {/* Quick Actions Panel */}
         <View style={styles.actionsPanel}>
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: theme.text, fontFamily: Typography.headline }]}>Operational actions</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text, fontFamily: fonts.display }]}>Operational actions</Text>
           </View>
           
           <TouchableOpacity 
@@ -187,7 +186,7 @@ export default function AdminDashboardScreen() {
         {/* Recent Requests Section */}
         <View style={styles.requestsSection}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionTitle, { color: theme.text, fontFamily: Typography.headline }]}>Recent sell requests</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text, fontFamily: fonts.display }]}>Recent sell requests</Text>
             <TouchableOpacity>
               <Text style={[styles.viewAllText, { color: theme.primary }]}>View all</Text>
             </TouchableOpacity>
@@ -195,7 +194,9 @@ export default function AdminDashboardScreen() {
 
           {recentRequests.map((item) => (
             <View key={item.id} style={[styles.requestItem, { backgroundColor: theme.surfaceContainerLow }]}>
-              <Image source={{ uri: item.image }} style={styles.requestImg} />
+              <View style={[styles.requestImg, { backgroundColor: theme.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center' }]}>
+                <MaterialIcons name="two-wheeler" size={28} color={theme.secondary} />
+              </View>
               <View style={styles.requestInfo}>
                 <Text style={[styles.requestTitle, { color: theme.text }]} numberOfLines={1}>{item.title}</Text>
                 <Text style={[styles.requestSub, { color: theme.secondary }]}>{item.subtitle}</Text>

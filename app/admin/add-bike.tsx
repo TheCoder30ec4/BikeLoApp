@@ -7,42 +7,50 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  useColorScheme,
 } from 'react-native';
-import { Colors, Typography } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { bikesApi } from '@/api/bikes';
-import BikeForm from '@/components/BikeForm';
+import { createBike } from '@/src/api/bikes';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import BikeForm, { type BikeFormValues } from '@/components/BikeForm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function AddBikeScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: bikesApi.create,
+    mutationFn: (v: BikeFormValues) =>
+      createBike({
+        make: v.make,
+        model_name: v.model_name,
+        description: v.description,
+        year: v.year,
+        km_driven: v.km_driven,
+        ownership: v.ownership,
+        price: v.price,
+        insurance: v.insurance,
+        is_new: v.is_new,
+        ads: v.is_ad,
+        images: v.images,
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bikes'] });
+      queryClient.invalidateQueries({ queryKey: qk.bikes });
       Alert.alert('Success', 'New bike listed successfully!', [
         { text: 'OK', onPress: () => router.back() }
       ]);
     },
-    onError: async (error: any) => {
-      let errMsg = 'Failed to create listing. Please check the data and try again.';
-      try {
-        if (error.json) {
-          const errData = await error.json();
-          console.log('API Validation Error:', JSON.stringify(errData, null, 2));
-          errMsg = JSON.stringify(errData);
-        }
-      } catch (e) {}
-      Alert.alert('Error', errMsg);
-      console.error('Submission failed:', error);
-    },
+    onError: (error) => Alert.alert('Error', parseApiError(error, { maxMb: 5 })),
   });
 
   return (

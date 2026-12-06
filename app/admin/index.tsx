@@ -5,41 +5,45 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  useColorScheme,
-  Dimensions,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { MaterialIcons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { bikesApi } from '@/api/bikes';
-import { usersApi } from '@/api/users';
-import { partsApi } from '@/api/parts';
+import { listBikes } from '@/src/api/bikes';
+import { listUsers } from '@/src/api/users';
+import { listParts } from '@/src/api/parts';
+import { qk } from '@/src/api/queryKeys';
 
 export default function AdminHomeScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
 
   const [refreshing, setRefreshing] = useState(false);
 
   // Stats Queries
   const { data: bikes, isLoading: loadingBikes, refetch: refetchBikes } = useQuery({
-    queryKey: ['bikes'],
-    queryFn: bikesApi.list
+    queryKey: qk.bikes,
+    queryFn: listBikes
   });
 
   const { data: users, isLoading: loadingUsers, refetch: refetchUsers } = useQuery({
-    queryKey: ['manage-users'],
-    queryFn: usersApi.list
+    queryKey: qk.users,
+    queryFn: listUsers
   });
 
   const { data: parts, isLoading: loadingParts, refetch: refetchParts } = useQuery({
-    queryKey: ['spare-parts'],
-    queryFn: partsApi.list
+    queryKey: qk.parts,
+    queryFn: listParts
   });
 
   const onRefresh = async () => {
@@ -48,7 +52,6 @@ export default function AdminHomeScreen() {
     setRefreshing(false);
   };
 
-  const isLoading = loadingBikes || loadingUsers || loadingParts;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -64,7 +67,7 @@ export default function AdminHomeScreen() {
         <View style={styles.headerRow}>
           <View style={styles.headerTextContainer}>
             <View style={styles.titleRow}>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/rider-home')} style={{ marginRight: 8 }}>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/home')} style={{ marginRight: 8 }}>
                 <MaterialIcons name="arrow-back" size={28} color={theme.primary} />
               </TouchableOpacity>
               <MaterialCommunityIcons name="view-dashboard-outline" size={32} color={theme.primary} />

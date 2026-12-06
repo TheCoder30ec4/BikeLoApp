@@ -8,60 +8,60 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  useColorScheme,
   StatusBar,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { partsApi } from '@/api/parts';
-import PartForm from '@/components/PartForm';
+import { getPart, updatePart } from '@/src/api/parts';
+import { qk } from '@/src/api/queryKeys';
+import { parseApiError } from '@/src/api/parseApiError';
+import type { SparePart } from '@/src/api/types';
+import PartForm, { type PartFormValues } from '@/components/PartForm';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 
 export default function EditPartScreen() {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
   const router = useRouter();
-  const { id } = useLocalSearchParams();
+  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const queryClient = useQueryClient();
 
   const { data: part, isLoading: isFetching } = useQuery({
-    queryKey: ['spare-part', id],
-    queryFn: () => partsApi.get(parseInt(id as string)),
+    queryKey: qk.part(id),
+    queryFn: () => getPart(id),
     enabled: !!id,
-    initialData: () => {
-      const parts = queryClient.getQueryData<any[]>(['spare-parts']);
-      return parts?.find((p: any) => p.id === parseInt(id as string));
-    },
+    initialData: () => queryClient.getQueryData<SparePart[]>(qk.parts)?.find((p) => p.id === id),
   });
 
   const mutation = useMutation({
-    mutationFn: (data: any) => partsApi.update(parseInt(id as string), data),
+    mutationFn: (v: PartFormValues) =>
+      updatePart(id, {
+        name: v.name,
+        brand: v.brand,
+        compatible_models: v.compatible_models,
+        price: v.price,
+        condition: v.condition,
+        description: v.description,
+        is_available: v.is_available,
+        images: v.images.length ? v.images : undefined,
+      }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['spare-parts'] });
-      queryClient.invalidateQueries({ queryKey: ['spare-part', id] });
-      Alert.alert('Success ✨', 'Spare part updated successfully!', [
+      queryClient.invalidateQueries({ queryKey: qk.parts });
+      queryClient.invalidateQueries({ queryKey: qk.part(id) });
+      Alert.alert('Success', 'Spare part updated successfully!', [
         { text: 'Return', onPress: () => router.back() }
       ]);
     },
-    onError: async (error: any) => {
-      let errMsg = 'Failed to update part. Please try again.';
-      try {
-        if (error.json) {
-          const errData = await error.json();
-          if (errData.detail) {
-            errMsg = Array.isArray(errData.detail) 
-              ? errData.detail.map((d: any) => `${d.loc.join('.')}: ${d.msg}`).join('\n')
-              : errData.detail;
-          }
-        }
-      } catch (e) {
-        console.error('Error parsing error:', e);
-      }
-      Alert.alert('Update Failed', errMsg);
-    },
+    onError: (error) => Alert.alert('Update Failed', parseApiError(error, { maxMb: 5 })),
   });
 
   return (

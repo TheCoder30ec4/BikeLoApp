@@ -1,33 +1,17 @@
-import { Stack, useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useAuth } from '@/contexts/AuthContext';
+import { Redirect, Stack } from 'expo-router';
+import React from 'react';
+import { useTheme } from '@/src/theme';
+import { useAuth } from '@/src/contexts/AuthContext';
 
 export default function AdminLayout() {
-  const colorScheme = useColorScheme();
-  const { userRole, isLoading } = useAuth();
-  const router = useRouter();
+  const { colors } = useTheme();
+  const { status, isAdmin } = useAuth();
 
-  useEffect(() => {
-    if (!isLoading && userRole !== 'admin') {
-      router.replace('/(tabs)/rider-home');
-    }
-  }, [userRole, isLoading]);
-
-  if (isLoading || userRole !== 'admin') {
-    return null; // Or a loading spinner
-  }
+  if (status === 'restoring') return null;
+  if (!isAdmin) return <Redirect href="/(tabs)/home" />;
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: {
-          backgroundColor: Colors[colorScheme ?? 'light'].background,
-        },
-      }}
-    >
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="dashboard" />
     </Stack>

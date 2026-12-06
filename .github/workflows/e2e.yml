@@ -1,0 +1,82 @@
+# Maestro E2E against the STAGING API (manual trigger only).
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   STAGING_API_URL     staging API base URL, baked into the release build
+#   QA_USER_EMAIL       QA test user login
+#   QA_USER_PASSWORD    QA test user password (also used as the throwaway signup password)
+# QA_ADMIN_* secrets are reserved for milestone B (admin_edit_bike.yaml) and are not used here.
+#
+# Run: Actions -> e2e -> Run workflow.
+
+name: e2e
+
+on:
+  workflow_dispatch:
+
+jobs:
+  maestro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate native Android project
+        run: npx expo prebuild -p android --no-install
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.STAGING_API_URL }}
+        run: ./gradlew assembleRelease
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run Maestro flows on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QA_USER_EMAIL: ${{ secrets.QA_USER_EMAIL }}
+          QA_USER_PASSWORD: ${{ secrets.QA_USER_PASSWORD }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            export PATH="$HOME/.maestro/bin:$PATH"
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            maestro test .maestro \
+              -e QA_USER_EMAIL="$QA_USER_EMAIL" \
+              -e QA_USER_PASSWORD="$QA_USER_PASSWORD" \
+              -e SIGNUP_EMAIL=qa+${{ github.run_id }}@example.com \
+              --format junit --output maestro-report.xml
+
+      - name: Upload Maestro report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-e2e
+          path: |
+            maestro-report.xml
+            /home/runner/.maestro/tests/**
+          if-no-files-found: warn

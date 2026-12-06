@@ -10,26 +10,42 @@ import {
   Switch,
   ActivityIndicator,
   Alert,
-  Image,
-  useColorScheme,
   Modal,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/src/theme';
 import { MaterialIcons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { resolveImageUrl } from '@/api/bikes';
+import { Image } from 'expo-image';
+import { imageUrl } from '@/src/lib/imageUrl';
+import type { SparePart, UploadFile } from '@/src/api/types';
 import * as ImagePicker from 'expo-image-picker';
 
 
+export interface PartFormValues {
+  name: string;
+  brand: string;
+  price: number;
+  compatible_models: string;
+  condition: string;
+  description: string;
+  is_available: boolean;
+  images: UploadFile[];
+}
+
 interface PartFormProps {
-  initialData?: any;
-  onSubmit: (data: any) => void;
+  initialData?: SparePart;
+  onSubmit: (data: PartFormValues) => void;
   isLoading: boolean;
   submitLabel: string;
 }
 
 export default function PartForm({ initialData, onSubmit, isLoading, submitLabel }: PartFormProps) {
-  const colorScheme = useColorScheme() ?? 'dark';
-  const theme = Colors[colorScheme];
+  const { colors } = useTheme();
+  const theme = {
+    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
+    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
+    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
+    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
+  };
 
   const [formData, setFormData] = useState({
     name: initialData?.name || '',
@@ -39,8 +55,9 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
     condition: initialData?.condition || 'New',
     description: initialData?.description || '',
     is_available: initialData?.is_available ?? true,
-    images: initialData?.images?.map((img: any) => resolveImageUrl(img)).filter(Boolean).join(', ') || '',
   });
+  const [picked, setPicked] = useState<UploadFile[]>([]);
+  const existing = initialData?.images?.map((img) => imageUrl(img.url)) ?? [];
 
   const [showConditionMenu, setShowConditionMenu] = useState(false);
   useEffect(() => {
@@ -53,7 +70,6 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
         condition: initialData.condition || 'New',
         description: initialData.description || '',
         is_available: initialData.is_available ?? true,
-        images: initialData.images?.map((img: any) => resolveImageUrl(img)).filter(Boolean).join(', ') || '',
       });
     }
   }, [initialData]);
@@ -69,10 +85,10 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
       return;
     }
 
-    const data = {
+    const data: PartFormValues = {
       ...formData,
-      price: parseInt(formData.price) || 0,
-      images: formData.images.split(',').map((s: string) => s.trim()).filter((s: string) => s !== ''),
+      price: parseInt(formData.price, 10) || 0,
+      images: picked,
     };
     onSubmit(data);
   };
@@ -106,13 +122,15 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
     }
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      const newUri = result.assets[0].uri;
-      const currentImages = formData.images ? formData.images.split(',').map(s => s.trim()).filter(Boolean) : [];
-      if (currentImages.length >= 5) {
+      const asset = result.assets[0];
+      if (existing.length + picked.length >= 5) {
         Alert.alert('Limit reached', 'Maximum capacity of 5 images reached.');
         return;
       }
-      setFormData({ ...formData, images: [...currentImages, newUri].join(', ') });
+      const type = asset.mimeType ?? 'image/jpeg';
+      const sub = type.split('/')[1] ?? 'jpg';
+      const name = asset.fileName ?? `part_photo_${picked.length + 1}.${sub === 'jpeg' ? 'jpg' : sub}`;
+      setPicked([...picked, { uri: asset.uri, name, type }]);
     }
   };
 
@@ -128,12 +146,8 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
     );
   };
 
-  const currentImagesList = formData.images ? formData.images.split(',').map(s => s.trim()).filter(Boolean) : [];
-
   const handleRemoveImage = (indexToRemove: number) => {
-    const updated = [...currentImagesList];
-    updated.splice(indexToRemove, 1);
-    setFormData({ ...formData, images: updated.join(', ') });
+    setPicked(picked.filter((_, i) => i !== indexToRemove));
   };
 
   return (
@@ -255,16 +269,22 @@ export default function PartForm({ initialData, onSubmit, isLoading, submitLabel
         </TouchableOpacity>
 
         {/* Thumbnail Preview Area */}
-        {currentImagesList.length > 0 && (
+        {existing.length + picked.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.thumbnailScroll}>
-            {currentImagesList.map((uri, index) => (
-              <View key={index} style={styles.thumbnailContainer}>
-                <Image source={{ uri }} style={[styles.thumbnailImage, { borderColor: 'rgba(255,255,255,0.1)' }]} />
-                <TouchableOpacity 
+            {existing.map((uri) => (
+              <View key={uri} style={styles.thumbnailContainer}>
+                <Image source={{ uri }} style={[styles.thumbnailImage, { borderColor: colors.line }]} />
+              </View>
+            ))}
+            {picked.map((f, index) => (
+              <View key={f.uri} style={styles.thumbnailContainer}>
+                <Image source={{ uri: f.uri }} style={[styles.thumbnailImage, { borderColor: colors.line }]} />
+                <TouchableOpacity
                   style={[styles.thumbnailRemoveBtn, { backgroundColor: theme.primary }]}
                   onPress={() => handleRemoveImage(index)}
+                  accessibilityLabel="Remove photo"
                 >
-                  <MaterialIcons name="close" size={14} color="#fff" />
+                  <MaterialIcons name="close" size={14} color={colors.primaryText} />
                 </TouchableOpacity>
               </View>
             ))}
