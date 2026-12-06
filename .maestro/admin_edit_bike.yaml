@@ -1,0 +1,78 @@
+appId: com.bikeLo.app
+---
+# Requires QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD (admin role on staging).
+# Assumes the first bike has one photo before the test, so bike-image-delete-1 is the photo added here.
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-login"
+- tapOn:
+    id: "login-email"
+- inputText: "${QA_ADMIN_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${QA_ADMIN_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "profile-admin"
+    timeout: 20000
+- tapOn:
+    id: "profile-admin"
+- tapOn:
+    id: "admin-card-bikes"
+- extendedWaitUntil:
+    visible:
+      id: "admin-bikes-list"
+    timeout: 20000
+- tapOn:
+    id: "admin-bike-row-0"
+- extendedWaitUntil:
+    visible:
+      id: "bike-form-price"
+    timeout: 20000
+# Remember the current price so it can be restored at the end.
+- copyTextFrom:
+    id: "bike-form-price"
+- tapOn:
+    id: "bike-form-price"
+- eraseText: 20
+- inputText: "100000"
+- hideKeyboard
+- tapOn:
+    id: "bike-form-submit"
+- extendedWaitUntil:
+    visible:
+      id: "toast"
+    timeout: 10000
+# Add a photo from the gallery (fixture pushed to /sdcard/Pictures by the workflow).
+- tapOn:
+    id: "bike-image-add"
+- tapOn: "bike_photo.png"
+- extendedWaitUntil:
+    visible:
+      id: "bike-image-delete-1"
+    timeout: 15000
+- tapOn:
+    id: "bike-image-delete-1"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    visible:
+      id: "bike-image-count"
+    timeout: 10000
+# Restore the original price.
+- tapOn:
+    id: "bike-form-price"
+- eraseText: 20
+- inputText: "${maestro.copiedText}"
+- hideKeyboard
+- tapOn:
+    id: "bike-form-submit"
+- extendedWaitUntil:
+    visible:
+      id: "toast"
+    timeout: 10000

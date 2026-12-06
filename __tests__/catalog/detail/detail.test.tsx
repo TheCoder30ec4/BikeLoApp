@@ -113,7 +113,7 @@ describe('bike detail', () => {
     authAs('admin');
     const view = await mount(<BikeDetail />);
     await fireEvent.press(await screen.findByTestId('admin-edit'));
-    expect(router.push).toHaveBeenCalledWith(`/admin/edit-bike/${ID}`);
+    expect(router.push).toHaveBeenCalledWith(`/admin/bike-form?id=${ID}`);
     expect(screen.getByTestId('admin-delete')).toBeTruthy();
     await view.unmount();
     authAs('user');

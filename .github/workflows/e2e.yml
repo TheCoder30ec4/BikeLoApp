@@ -4,7 +4,9 @@
 #   STAGING_API_URL     staging API base URL, baked into the release build
 #   QA_USER_EMAIL       QA test user login
 #   QA_USER_PASSWORD    QA test user password (also used as the throwaway signup password)
-# QA_ADMIN_* secrets are reserved for milestone B (admin_edit_bike.yaml) and are not used here.
+#   QA_ADMIN_EMAIL      QA admin login (admin_edit_bike.yaml)
+#   QA_ADMIN_PASSWORD   QA admin password
+# Fixtures in .maestro/fixtures are pushed to the emulator before the flows run.
 #
 # Run: Actions -> e2e -> Run workflow.
 
@@ -58,6 +60,8 @@ jobs:
         env:
           QA_USER_EMAIL: ${{ secrets.QA_USER_EMAIL }}
           QA_USER_PASSWORD: ${{ secrets.QA_USER_PASSWORD }}
+          QA_ADMIN_EMAIL: ${{ secrets.QA_ADMIN_EMAIL }}
+          QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
         with:
           api-level: 34
           target: google_apis
@@ -65,9 +69,14 @@ jobs:
           script: |
             export PATH="$HOME/.maestro/bin:$PATH"
             adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb push .maestro/fixtures/rc_fixture.pdf /sdcard/Download/rc_fixture.pdf
+            adb push .maestro/fixtures/bike_photo.png /sdcard/Pictures/bike_photo.png
+            adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/bike_photo.png
             maestro test .maestro \
               -e QA_USER_EMAIL="$QA_USER_EMAIL" \
               -e QA_USER_PASSWORD="$QA_USER_PASSWORD" \
+              -e QA_ADMIN_EMAIL="$QA_ADMIN_EMAIL" \
+              -e QA_ADMIN_PASSWORD="$QA_ADMIN_PASSWORD" \
               -e SIGNUP_EMAIL=qa+${{ github.run_id }}@example.com \
               --format junit --output maestro-report.xml
 

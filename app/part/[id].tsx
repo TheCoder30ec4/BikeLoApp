@@ -76,7 +76,7 @@ export default function PartDetailScreen() {
 
   return (
     <Screen scroll padded={false} testID="part-detail">
-      <ImagePager testID="part-detail-image" label={p.name} urls={p.images.map((i) => i.url)} />
+      <ImagePager testID="part-detail-image" label={p.name} urls={(p.images ?? []).map((i) => i.url)} />
       <View style={{ padding: space.lg, gap: space.lg }}>
         <Text variant="title" testID="part-detail-title">
           {p.name}
@@ -94,7 +94,7 @@ export default function PartDetailScreen() {
         />
         {isAdmin ? (
           <View style={{ gap: space.sm }}>
-            <Button testID="admin-edit" title="Edit" variant="secondary" onPress={() => router.push(`/admin/edit-part/${id}`)} fullWidth />
+            <Button testID="admin-edit" title="Edit" variant="secondary" onPress={() => router.push(`/admin/part-form?id=${id}`)} fullWidth />
             <Button testID="admin-delete" title="Delete" variant="danger" onPress={confirmDelete} loading={del.isPending} fullWidth />
           </View>
         ) : null}

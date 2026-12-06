@@ -72,7 +72,7 @@ export default function BikeDetailScreen() {
 
   return (
     <Screen scroll padded={false} testID="bike-detail">
-      <ImagePager testID="bike-detail-image" label={title} urls={b.images.map((i) => i.url)} />
+      <ImagePager testID="bike-detail-image" label={title} urls={(b.images ?? []).map((i) => i.url)} />
       <View style={{ padding: space.lg, gap: space.lg }}>
         <Text variant="title" testID="bike-detail-title">
           {title}
@@ -99,7 +99,7 @@ export default function BikeDetailScreen() {
         />
         {isAdmin ? (
           <View style={{ gap: space.sm }}>
-            <Button testID="admin-edit" title="Edit" variant="secondary" onPress={() => router.push(`/admin/edit-bike/${id}`)} fullWidth />
+            <Button testID="admin-edit" title="Edit" variant="secondary" onPress={() => router.push(`/admin/bike-form?id=${id}`)} fullWidth />
             <Button testID="admin-delete" title="Delete" variant="danger" onPress={confirmDelete} loading={del.isPending} fullWidth />
           </View>
         ) : null}
