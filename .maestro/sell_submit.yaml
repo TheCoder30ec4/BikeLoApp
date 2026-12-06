@@ -1,0 +1,45 @@
+appId: com.bikeLo.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-login"
+- tapOn:
+    id: "login-email"
+- inputText: "${QA_USER_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${QA_USER_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "profile-signout"
+    timeout: 20000
+- tapOn:
+    id: "tab-sell"
+- tapOn:
+    id: "sell-model"
+- inputText: "Maestro QA Bike"
+- tapOn:
+    id: "sell-year"
+- inputText: "2018"
+- tapOn:
+    id: "sell-owners"
+- inputText: "1"
+- hideKeyboard
+- tapOn:
+    id: "sell-insurance-yes"
+- tapOn:
+    id: "sell-finance-no"
+- tapOn:
+    id: "sell-rc-yes"
+- tapOn:
+    id: "sell-submit"
+- extendedWaitUntil:
+    visible:
+      id: "sell-success"
+    timeout: 20000

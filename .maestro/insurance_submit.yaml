@@ -1,0 +1,53 @@
+appId: com.bikeLo.app
+---
+# Needs rc_fixture.pdf on the device at /sdcard/Download (pushed by the e2e workflow / README step).
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-login"
+- tapOn:
+    id: "login-email"
+- inputText: "${QA_USER_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${QA_USER_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "profile-signout"
+    timeout: 20000
+- tapOn:
+    id: "tab-insurance"
+- tapOn:
+    id: "insurance-type-existing"
+- tapOn:
+    id: "insurance-registration"
+- inputText: "MH12AB1234"
+- tapOn:
+    id: "insurance-brand"
+- inputText: "Royal Enfield"
+- tapOn:
+    id: "insurance-model"
+- inputText: "Classic 350"
+- tapOn:
+    id: "insurance-year"
+- inputText: "2019"
+- hideKeyboard
+- tapOn:
+    id: "insurance-pick-pdf"
+# System document picker: choose the fixture from Downloads.
+- tapOn: "rc_fixture.pdf"
+- extendedWaitUntil:
+    visible:
+      id: "insurance-file-name"
+    timeout: 10000
+- tapOn:
+    id: "insurance-submit"
+- extendedWaitUntil:
+    visible:
+      id: "insurance-success"
+    timeout: 20000

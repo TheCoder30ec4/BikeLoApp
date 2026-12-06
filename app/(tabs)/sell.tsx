@@ -1,292 +1,115 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Platform,
-  KeyboardAvoidingView,
-  Alert,
-} from 'react-native';
-import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useTheme, fonts } from '@/src/theme';
+import React, { useRef, useState } from 'react';
+import { View } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
+import { createSellListing } from '@/src/api/sellListings';
+import { parseApiError } from '@/src/api/parseApiError';
+import { Button, EmptyState, Screen, Text, TextField, useToast } from '@/src/components/ui';
+import { YesNoField } from '@/src/components/forms/YesNoField';
+import { parseIntIn, requiredText } from '@/src/components/forms/validators';
 import { useAuth } from '@/src/contexts/AuthContext';
-import { Button } from '@/src/components/ui';
-import { LinearGradient } from 'expo-linear-gradient';
+import { space } from '@/src/theme/tokens';
 
-const FEATURES = [
-  {
-    icon: 'lightning-bolt-outline' as const,
-    iconLib: 'community' as const,
-    title: 'Quick Valuation',
-    desc: 'Get the best market price for your bike within minutes.',
-  },
-  {
-    icon: 'cash-fast' as const,
-    iconLib: 'community' as const,
-    title: 'Instant Payment',
-    desc: 'Fast and secure payment directly to your bank account.',
-  },
-  {
-    icon: 'lifebuoy' as const,
-    iconLib: 'community' as const,
-    title: 'Full Support',
-    desc: 'We handle all the paperwork and RC transfer for you.',
-  },
-];
+type Errors = Partial<Record<'model' | 'year' | 'owners', string>>;
 
-export default function SellBikeScreen() {
-  const { colors, scheme: colorScheme } = useTheme();
+export default function SellScreen() {
   const { status, requireAuth } = useAuth();
-  const theme = {
-    background: colors.bg, surface: colors.surface, text: colors.text, secondary: colors.muted,
-    primary: colors.primary, error: colors.danger, outlineVariant: colors.line,
-    surfaceContainerLow: colors.surface2, surfaceContainerHigh: colors.surface2,
-    surfaceContainerHighest: colors.line, primaryContainer: colors.primary, tertiary: colors.accentText,
-  };
-
+  const toast = useToast();
   const [model, setModel] = useState('');
   const [year, setYear] = useState('');
-  const [owners, setOwners] = useState('1');
-  const [insurance, setInsurance] = useState('No');
-  const [finance, setFinance] = useState('No');
-  const [rc, setRc] = useState('No');
+  const [owners, setOwners] = useState('');
+  const [insurance, setInsurance] = useState(false);
+  const [finance, setFinance] = useState(false);
+  const [rc, setRc] = useState(true);
+  const [errors, setErrors] = useState<Errors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const busy = useRef(false);
 
-  const router = useRouter();
+  const m = useMutation({ mutationFn: createSellListing });
 
-  const handleSubmit = () => {
-    Alert.alert(
-      'Bike Listed',
-      'Your bike has been submitted. Our experts will review it promptly.',
-      [{ text: 'Great', onPress: () => router.push('/(tabs)/home') }]
-    );
-  };
-
-  const resetForm = () => {
-    setModel('');
-    setYear('');
-    setOwners('1');
-    setInsurance('No');
-    setFinance('No');
-    setRc('No');
-  };
-
-  const ToggleChip = ({ value, onToggle }: { value: string; onToggle: () => void }) => (
-    <TouchableOpacity
-      style={[styles.toggleChip, { backgroundColor: value === 'Yes' ? theme.primary : theme.surfaceContainerLow }]}
-      onPress={onToggle}
-      activeOpacity={0.8}
-    >
-      <MaterialIcons
-        name={value === 'Yes' ? 'check-circle' : 'radio-button-unchecked'}
-        size={16}
-        color={value === 'Yes' ? '#fff' : theme.secondary}
-      />
-      <Text style={[styles.toggleChipText, { color: value === 'Yes' ? '#fff' : theme.secondary }]}>
-        {value}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  if (status === 'guest') {
+  if (status !== 'authed') {
     return (
-      <View style={[styles.container, { backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 }]}>
-        <Text style={{ color: theme.text, fontFamily: fonts.body, fontSize: 16 }}>Log in to sell your bike.</Text>
-        <Button title="Log in" onPress={() => requireAuth('/(tabs)/sell')} />
-      </View>
+      <Screen>
+        <EmptyState
+          title="Log in to sell your bike"
+          message="You need an account to submit a listing."
+          actionLabel="Log in"
+          onAction={() => requireAuth('/(tabs)/sell')}
+          testID="sell-login"
+        />
+      </Screen>
     );
   }
 
+  if (done) {
+    return (
+      <Screen>
+        <EmptyState
+          title="Listing received"
+          message="Thanks. We will review your bike and get in touch."
+          actionLabel="Sell another"
+          onAction={() => setDone(false)}
+          testID="sell-success"
+        />
+      </Screen>
+    );
+  }
+
+  const submit = async () => {
+    if (busy.current) return;
+    const y = parseIntIn(year, 1900, 2100);
+    const o = parseIntIn(owners, 1);
+    const errs: Errors = {};
+    if (!requiredText(model, 200)) errs.model = 'Enter the model (up to 200 characters)';
+    if (y === null) errs.year = 'Enter a year between 1900 and 2100';
+    if (o === null) errs.owners = 'Enter a whole number, 1 or more';
+    setErrors(errs);
+    setFormError(null);
+    if (y === null || o === null || errs.model) return;
+    busy.current = true;
+    try {
+      await m.mutateAsync({
+        model: model.trim(),
+        year: y,
+        no_of_owners: o,
+        insurance_available: insurance,
+        finance_hypothecation: finance,
+        original_rc_available: rc,
+      });
+      toast.show('Listing submitted', 'success');
+      setModel('');
+      setYear('');
+      setOwners('');
+      setInsurance(false);
+      setFinance(false);
+      setRc(true);
+      setDone(true);
+    } catch (e) {
+      setFormError(parseApiError(e));
+    } finally {
+      busy.current = false;
+    }
+  };
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.surface }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-          {/* Editorial Header */}
-          <View style={[styles.editorialCard, { backgroundColor: theme.surfaceContainerLow }]}>
-            <View style={styles.badgePill}>
-              <View style={[styles.badgeDot, { backgroundColor: theme.primary }]} />
-              <Text style={[styles.badgeText, { color: theme.primary }]}>Sell your vehicle</Text>
-            </View>
-            <Text style={[styles.editorialTitle, { color: theme.text, fontFamily: fonts.display }]}>
-              List it.{'\n'}Get paid.
-            </Text>
-            <Text style={[styles.editorialDesc, { color: theme.secondary }]}>
-              Sell your bike, scooter or any two-wheeler. Reach thousands of verified buyers — we handle everything from valuation to transfer.
-            </Text>
-            <MaterialIcons name="payments" size={120} color={colorScheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} style={styles.bgIcon} />
-          </View>
-
-          {/* Form Card */}
-          <View style={[styles.formCard, { backgroundColor: theme.surfaceContainerLow, borderColor: theme.outlineVariant }]}>
-
-            <View style={styles.formSectionHeader}>
-              <LinearGradient colors={[theme.primary, '#8B0010']} style={styles.sectionAccent} />
-              <Text style={[styles.formSectionTitle, { color: theme.text, fontFamily: fonts.display }]}>
-                Bike details
-              </Text>
-            </View>
-
-            {/* Model */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, { color: theme.secondary }]}>Model name</Text>
-              <View style={[styles.inputWrapper, { backgroundColor: theme.surfaceContainerHigh }]}>
-                <MaterialIcons name="motorcycle" size={18} color={theme.secondary} />
-                <TextInput
-                  style={[styles.input, { color: theme.text }]}
-                  placeholder="e.g. Activa 6G, Classic 350"
-                  placeholderTextColor={theme.secondary + '80'}
-                  value={model}
-                  onChangeText={setModel}
-                />
-              </View>
-            </View>
-
-            {/* Year & Owners */}
-            <View style={styles.row}>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={[styles.label, { color: theme.secondary }]}>Year</Text>
-                <View style={[styles.inputWrapper, { backgroundColor: theme.surfaceContainerHigh }]}>
-                  <MaterialIcons name="calendar-today" size={16} color={theme.secondary} />
-                  <TextInput
-                    style={[styles.input, { color: theme.text }]}
-                    placeholder="2024"
-                    placeholderTextColor={theme.secondary + '80'}
-                    value={year}
-                    onChangeText={setYear}
-                    keyboardType="numeric"
-                    maxLength={4}
-                  />
-                </View>
-              </View>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={[styles.label, { color: theme.secondary }]}>No. of owners</Text>
-                <View style={[styles.inputWrapper, { backgroundColor: theme.surfaceContainerHigh }]}>
-                  <MaterialIcons name="person" size={16} color={theme.secondary} />
-                  <TextInput
-                    style={[styles.input, { color: theme.text }]}
-                    placeholder="1"
-                    placeholderTextColor={theme.secondary + '80'}
-                    value={owners}
-                    onChangeText={setOwners}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-            </View>
-
-            {/* Documents */}
-            <View style={[styles.docSection, { borderTopColor: theme.outlineVariant }]}>
-              <Text style={[styles.docSectionTitle, { color: theme.secondary }]}>Documents available</Text>
-              <View style={styles.docRow}>
-                <View style={styles.docItem}>
-                  <Text style={[styles.docLabel, { color: theme.text }]}>Insurance</Text>
-                  <ToggleChip value={insurance} onToggle={() => setInsurance(p => p === 'No' ? 'Yes' : 'No')} />
-                </View>
-                <View style={styles.docItem}>
-                  <Text style={[styles.docLabel, { color: theme.text }]}>Finance clear</Text>
-                  <ToggleChip value={finance} onToggle={() => setFinance(p => p === 'No' ? 'Yes' : 'No')} />
-                </View>
-                <View style={styles.docItem}>
-                  <Text style={[styles.docLabel, { color: theme.text }]}>Original RC</Text>
-                  <ToggleChip value={rc} onToggle={() => setRc(p => p === 'No' ? 'Yes' : 'No')} />
-                </View>
-              </View>
-            </View>
-
-            {/* Actions */}
-            <View style={styles.actionsRow}>
-              <TouchableOpacity style={[styles.resetBtn, { backgroundColor: theme.surfaceContainerHigh }]} onPress={resetForm}>
-                <Text style={[styles.resetBtnText, { color: theme.secondary }]}>Reset</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.submitBtnWrapper} onPress={handleSubmit} activeOpacity={0.85}>
-                <LinearGradient
-                  colors={[theme.primary, '#8B0010']}
-                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                  style={styles.submitBtn}
-                >
-                  <Text style={[styles.submitBtnText, { fontFamily: fonts.display }]}>List my bike</Text>
-                  <MaterialIcons name="arrow-forward" size={18} color="#fff" />
-                </LinearGradient>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Features */}
-          <View style={styles.featuresRow}>
-            {FEATURES.map((f, i) => (
-              <View key={i} style={[styles.featureCard, { backgroundColor: theme.surfaceContainerLow }]}>
-                <View style={[styles.featureIconWrap, { backgroundColor: theme.primary + '18' }]}>
-                  <MaterialCommunityIcons name={f.icon} size={22} color={theme.primary} />
-                </View>
-                <Text style={[styles.featureTitle, { color: theme.text }]}>{f.title}</Text>
-                <Text style={[styles.featureDesc, { color: theme.secondary }]}>{f.desc}</Text>
-              </View>
-            ))}
-          </View>
-
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+    <Screen scroll padded keyboardShouldPersistTaps="handled">
+      <View style={{ gap: space.lg }}>
+        <Text variant="display" displaySize={3}>
+          Sell your bike
+        </Text>
+        <TextField testID="sell-model" label="Model" value={model} onChangeText={setModel} maxLength={200} error={errors.model} editable={!m.isPending} />
+        <TextField testID="sell-year" label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" maxLength={4} error={errors.year} editable={!m.isPending} />
+        <TextField testID="sell-owners" label="Number of owners" value={owners} onChangeText={setOwners} keyboardType="number-pad" maxLength={3} error={errors.owners} editable={!m.isPending} />
+        <YesNoField testID="sell-insurance" label="Insurance available" value={insurance} onChange={setInsurance} disabled={m.isPending} />
+        <YesNoField testID="sell-finance" label="Finance / hypothecation" value={finance} onChange={setFinance} disabled={m.isPending} />
+        <YesNoField testID="sell-rc" label="Original RC available" value={rc} onChange={setRc} disabled={m.isPending} />
+        {formError ? (
+          <Text color="danger" accessibilityRole="alert">
+            {formError}
+          </Text>
+        ) : null}
+        <Button testID="sell-submit" title="Submit" onPress={submit} loading={m.isPending} fullWidth />
+      </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 120, paddingTop: 12 },
-
-  editorialCard: {
-    borderRadius: 24, padding: 24, paddingTop: 28,
-    overflow: 'hidden', position: 'relative', marginBottom: 20,
-  },
-  badgePill: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
-  badgeDot: { width: 6, height: 6, borderRadius: 3 },
-  badgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
-  editorialTitle: { fontSize: 34, fontWeight: '700', lineHeight: 40, letterSpacing: -0.8, marginBottom: 10 },
-  editorialDesc: { fontSize: 14, lineHeight: 21, maxWidth: '88%' },
-  bgIcon: { position: 'absolute', right: -16, bottom: -20, zIndex: 1 },
-
-  formCard: {
-    borderRadius: 24, padding: 24, marginBottom: 24,
-    borderWidth: 1,
-  },
-  formSectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 },
-  sectionAccent: { width: 4, height: 24, borderRadius: 2 },
-  formSectionTitle: { fontSize: 20, fontWeight: '700' },
-
-  inputGroup: { marginBottom: 16 },
-  label: { fontSize: 12, fontWeight: '600', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
-  inputWrapper: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13,
-  },
-  input: { flex: 1, fontSize: 15, fontWeight: '500' },
-  row: { flexDirection: 'row', gap: 12 },
-
-  docSection: { borderTopWidth: 1, paddingTop: 20, marginTop: 4, marginBottom: 20 },
-  docSectionTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 14 },
-  docRow: { flexDirection: 'row', gap: 10 },
-  docItem: { flex: 1, alignItems: 'center', gap: 8 },
-  docLabel: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  toggleChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10,
-  },
-  toggleChipText: { fontSize: 12, fontWeight: '700' },
-
-  actionsRow: { flexDirection: 'row', gap: 12 },
-  resetBtn: { paddingVertical: 15, paddingHorizontal: 20, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  resetBtnText: { fontSize: 14, fontWeight: '600' },
-  submitBtnWrapper: { flex: 1, borderRadius: 14, overflow: 'hidden' },
-  submitBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 15, gap: 8 },
-  submitBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-
-  featuresRow: { flexDirection: 'row', gap: 12 },
-  featureCard: { flex: 1, borderRadius: 18, padding: 16, alignItems: 'center', gap: 8 },
-  featureIconWrap: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
-  featureTitle: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  featureDesc: { fontSize: 11, textAlign: 'center', lineHeight: 16, opacity: 0.8 },
-});

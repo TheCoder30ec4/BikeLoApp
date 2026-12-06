@@ -1,6 +1,6 @@
 # Maestro E2E flows
 
-Flows run against **staging**. Test IDs come from `docs/contracts/app-contract.md` section 10.
+Flows run against **staging**. Test IDs come from `docs/contracts/app-contract.md` sections 10 and 13.6.
 
 | File | What it checks |
 |---|---|
@@ -8,12 +8,17 @@ Flows run against **staging**. Test IDs come from `docs/contracts/app-contract.m
 | `signup_verify.yaml` | Signup with a throwaway address reaches the OTP screen with the resend cooldown text. |
 | `login_book.yaml` | QA user logs in, books a bike, the lead sheet opens and submits with a toast. |
 | `dark_mode.yaml` | Switches to Dark in Profile and takes screenshots of home, buy, detail and login. |
+| `sell_submit.yaml` | QA user logs in, fills the Sell form and submits; `sell-success` is shown. |
+| `insurance_submit.yaml` | QA user logs in, fills the Insurance form for an existing bike, attaches `rc_fixture.pdf` from Downloads and submits. |
+| `admin_edit_bike.yaml` | Admin logs in, opens the first bike in the admin list, changes the price, adds a photo, deletes it, restores the original price. Changes staging data, so run it only against QA data. |
 
-Credentials are passed as env vars (`QA_USER_EMAIL`, `QA_USER_PASSWORD`, `SIGNUP_EMAIL`). Never put them in these files.
+Credentials are passed as env vars (`QA_USER_EMAIL`, `QA_USER_PASSWORD`, `QA_ADMIN_EMAIL`, `QA_ADMIN_PASSWORD`, `SIGNUP_EMAIL`). Never put them in these files.
+
+Fixtures live in `.maestro/fixtures/`: `rc_fixture.pdf` (insurance document) and `bike_photo.png` (added to a bike in `admin_edit_bike`).
 
 ## Run in CI
 
-1. Add repository secrets: `STAGING_API_URL`, `QA_USER_EMAIL`, `QA_USER_PASSWORD`.
+1. Add repository secrets (5 in total): `STAGING_API_URL`, `QA_USER_EMAIL`, `QA_USER_PASSWORD`, `QA_ADMIN_EMAIL`, `QA_ADMIN_PASSWORD`.
 2. GitHub → Actions → **e2e** → **Run workflow**.
 3. Download the `maestro-e2e` artifact for the JUnit report and screenshots.
 
@@ -28,9 +33,16 @@ Workflow: `.github/workflows/e2e.yml` (manual trigger only).
    - an EAS preview APK (`preview` profile, staging API), then `adb install -r <file>.apk`.
 4. Check the device: `adb devices` should list the Pixel 8a.
 5. Run the flows:
+   Push the fixtures first (Pixel 8a, USB debugging on):
    ```bash
-   maestro test .maestro -e QA_USER_EMAIL=... -e QA_USER_PASSWORD=... -e SIGNUP_EMAIL=<throwaway address>
+   adb push .maestro/fixtures/rc_fixture.pdf /sdcard/Download/rc_fixture.pdf
+   adb push .maestro/fixtures/bike_photo.png /sdcard/Pictures/bike_photo.png
+   adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/bike_photo.png
    ```
-   `SIGNUP_EMAIL` must be set for `signup_verify.yaml`, which runs as part of the directory.
+   Then run the flows:
+   ```bash
+   maestro test .maestro -e QA_USER_EMAIL=... -e QA_USER_PASSWORD=... -e QA_ADMIN_EMAIL=... -e QA_ADMIN_PASSWORD=... -e SIGNUP_EMAIL=<throwaway address>
+   ```
+   `SIGNUP_EMAIL` must be set for `signup_verify.yaml`, which runs as part of the directory. The admin flow needs the admin pair; the insurance flow's file picker needs `rc_fixture.pdf` in Downloads.
 
 Screenshots are written to `~/.maestro/tests/`.
