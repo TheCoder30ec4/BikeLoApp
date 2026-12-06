@@ -2,21 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '../..');
-// Legacy files awaiting restyle. Entries may only be removed, never added for new code.
-// The root components/ dir is legacy code that is being replaced by src/components.
-export const LEGACY_PENDING: string[] = [
-  // Milestone B rewrites these (admin, sell, insurance, legacy forms); then delete the list.
-  'app/admin/add-part.tsx',
-  'app/admin/dashboard.tsx',
-  'app/admin/edit-part/[id].tsx',
-  'app/admin/index.tsx',
-  'app/admin/manage-bikes.tsx',
-  'app/admin/manage-parts.tsx',
-  'app/admin/manage-users.tsx',
-  'components/BikeForm.tsx',
-  'components/PartForm.tsx',
-  'components/UserForm.tsx',
-];
+export const LEGACY_PENDING: string[] = [];
 
 const SCAN_DIRS = ['app', 'components', 'src/components'];
 const HEX = /#[0-9a-fA-F]{3,8}\b/;

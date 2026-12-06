@@ -1,50 +1,54 @@
-# Welcome to your Expo app 👋
+# 2rueprice.com app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Mobile app (iOS and Android) for 2rueprice.com: buy and sell used bikes and spare parts, and request bike insurance.
 
-## Get started
+## Stack
 
-1. Install dependencies
+- Expo SDK 54, React Native 0.81, React 19, Expo Router
+- TanStack Query for server state, AsyncStorage and SecureStore for local state
+- Jest with jest-expo, React Native Testing Library and MSW for tests
+- Maestro for end-to-end flows
 
-   ```bash
-   npm install
-   ```
+## Setup
 
-2. Start the app
+1. Install the Node version in `.nvmrc`.
+2. `npm ci`
+3. `cp .env.example .env` and set `EXPO_PUBLIC_API_URL`. It defaults to `https://api.2rueprice.com`.
 
-   ```bash
-   npx expo start
-   ```
+`EXPO_PUBLIC_*` values are bundled into the app and are public. Never put secrets there.
 
-In the output, you'll find options to open the app in a
+## Scripts
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+| Command | What it does |
+|---|---|
+| `npm start` | Start the Expo dev server |
+| `npm run android` | Build and run on Android (`expo run:android`) |
+| `npm run ios` | Build and run on iOS (`expo run:ios`) |
+| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
+| `npm run lint` | Lint with `expo lint` |
+| `npm test` | Run the Jest suite |
+| `npm test -- --coverage` | Run Jest with a coverage report |
+| `npm run e2e` | Run the Maestro flows in `.maestro/` |
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Tests
 
-## Get a fresh project
+- Unit and component tests use jest-expo, React Native Testing Library and MSW for API mocking.
+- Test files live in `__tests__/`, `test/` and next to the source as `*.test.ts(x)`.
+- Shared setup is in `jest.setup.ts`, config in `jest.config.js`.
 
-When you're ready, run:
+## End-to-end
 
-```bash
-npm run reset-project
-```
+- Flows and fixtures: see `.maestro/README.md`.
+- CI: `.github/workflows/e2e.yml`, manual trigger only. It needs five repository secrets: `STAGING_API_URL`, `QA_USER_EMAIL`, `QA_USER_PASSWORD`, `QA_ADMIN_EMAIL`, `QA_ADMIN_PASSWORD`.
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Builds
 
-## Learn more
+EAS profiles are in `eas.json`. Each profile sets its own `EXPO_PUBLIC_API_URL`:
 
-To learn more about developing your project with Expo, look at the following resources:
+| Profile | API URL | Output |
+|---|---|---|
+| `development` | staging (placeholder, owner must replace) | Internal dev client |
+| `preview` | staging (placeholder, owner must replace) | Internal APK |
+| `production` | `https://api.2rueprice.com` | Android app bundle, iOS Release |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Replace the `STAGING-URL-FROM-OWNER` placeholder in `eas.json` with the real staging API URL before building those profiles.
