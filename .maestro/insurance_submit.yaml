@@ -3,6 +3,10 @@ appId: com.bikeLo.app
 # Needs rc_fixture.pdf on the device at /sdcard/Download (pushed by the e2e workflow / README step).
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:
@@ -10,6 +14,7 @@ appId: com.bikeLo.app
 - tapOn:
     id: "login-email"
 - inputText: "${QA_USER_EMAIL}"
+- hideKeyboard
 - tapOn:
     id: "login-password"
 - inputText: "${QA_USER_PASSWORD}"
@@ -24,27 +29,66 @@ appId: com.bikeLo.app
     id: "tab-insurance"
 - tapOn:
     id: "insurance-type-existing"
+- scrollUntilVisible:
+    element:
+      id: "insurance-registration"
+    direction: DOWN
 - tapOn:
     id: "insurance-registration"
 - inputText: "MH12AB1234"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "insurance-brand"
+    direction: DOWN
 - tapOn:
     id: "insurance-brand"
 - inputText: "Royal Enfield"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "insurance-model"
+    direction: DOWN
 - tapOn:
     id: "insurance-model"
 - inputText: "Classic 350"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "insurance-year"
+    direction: DOWN
 - tapOn:
     id: "insurance-year"
 - inputText: "2019"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "insurance-pick-pdf"
+    direction: DOWN
 - tapOn:
     id: "insurance-pick-pdf"
 # System document picker: choose the fixture from Downloads.
-- tapOn: "rc_fixture.pdf"
+- extendedWaitUntil:
+    visible: "rc_fixture.*"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "rc_fixture.*"
+    commands:
+      - tapOn:
+          text: "Show roots"
+          optional: true
+      - tapOn: "Downloads"
+- tapOn: "rc_fixture.*"
 - extendedWaitUntil:
     visible:
       id: "insurance-file-name"
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "insurance-submit"
+    direction: DOWN
 - tapOn:
     id: "insurance-submit"
 - extendedWaitUntil:

@@ -2,6 +2,10 @@ appId: com.bikeLo.app
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:

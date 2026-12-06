@@ -1,9 +1,14 @@
 appId: com.bikeLo.app
 ---
 # Requires QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD (admin role on staging).
-# Assumes the first bike has one photo before the test, so bike-image-delete-1 is the photo added here.
+# Edits the first bike's price and restores it; adds one photo (fixture pushed to
+# /sdcard/Pictures by the workflow) and deletes that same photo. Works for any starting photo count < 6.
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "tab-profile"
+    timeout: 30000
 - tapOn:
     id: "tab-profile"
 - tapOn:
@@ -11,6 +16,7 @@ appId: com.bikeLo.app
 - tapOn:
     id: "login-email"
 - inputText: "${QA_ADMIN_EMAIL}"
+- hideKeyboard
 - tapOn:
     id: "login-password"
 - inputText: "${QA_ADMIN_PASSWORD}"
@@ -33,43 +39,92 @@ appId: com.bikeLo.app
     id: "admin-bike-row-0"
 - extendedWaitUntil:
     visible:
-      id: "bike-form-price"
+      id: "bike-image-count"
     timeout: 20000
+
+# The new photo lands at index = current count ("3/6" -> 3).
+- copyTextFrom:
+    id: "bike-image-count"
+- evalScript: ${output.newIdx = parseInt(maestro.copiedText, 10)}
+
 # Remember the current price so it can be restored at the end.
+- scrollUntilVisible:
+    element:
+      id: "bike-form-price"
+    direction: DOWN
 - copyTextFrom:
     id: "bike-form-price"
+- evalScript: ${output.price = maestro.copiedText}
 - tapOn:
     id: "bike-form-price"
 - eraseText: 20
 - inputText: "100000"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bike-form-submit"
+    direction: DOWN
 - tapOn:
     id: "bike-form-submit"
 - extendedWaitUntil:
     visible:
       id: "toast"
     timeout: 10000
-# Add a photo from the gallery (fixture pushed to /sdcard/Pictures by the workflow).
+
+# Add a photo through the Android photo picker (newest photo is first).
+- scrollUntilVisible:
+    element:
+      id: "bike-image-add"
+    direction: UP
 - tapOn:
     id: "bike-image-add"
-- tapOn: "bike_photo.png"
 - extendedWaitUntil:
     visible:
-      id: "bike-image-delete-1"
+      id: "com.google.android.providers.media.module:id/icon_thumbnail"
     timeout: 15000
 - tapOn:
-    id: "bike-image-delete-1"
-- tapOn: "Delete"
+    id: "com.google.android.providers.media.module:id/icon_thumbnail"
+    index: 0
+- runFlow:
+    when:
+      visible:
+        id: "com.google.android.providers.media.module:id/button_add"
+    commands:
+      - tapOn:
+          id: "com.google.android.providers.media.module:id/button_add"
 - extendedWaitUntil:
     visible:
-      id: "bike-image-count"
-    timeout: 10000
+      id: "bike-image-delete-${output.newIdx}"
+    timeout: 30000
+
+# Delete the photo just added.
+- scrollUntilVisible:
+    element:
+      id: "bike-image-delete-${output.newIdx}"
+    direction: RIGHT
+- tapOn:
+    id: "bike-image-delete-${output.newIdx}"
+- tapOn:
+    id: "android:id/button1"
+- extendedWaitUntil:
+    notVisible:
+      id: "bike-image-delete-${output.newIdx}"
+    timeout: 15000
+
 # Restore the original price.
+- scrollUntilVisible:
+    element:
+      id: "bike-form-price"
+    direction: DOWN
 - tapOn:
     id: "bike-form-price"
 - eraseText: 20
-- inputText: "${maestro.copiedText}"
+- inputText: "${output.price}"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bike-form-submit"
+    direction: DOWN
 - tapOn:
     id: "bike-form-submit"
 - extendedWaitUntil:
