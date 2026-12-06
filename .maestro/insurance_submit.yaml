@@ -81,10 +81,11 @@ appId: com.bikeLo.app
           optional: true
       - tapOn: "Downloads"
 - tapOn: "rc_fixture.*"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "insurance-file-name"
-    timeout: 10000
+    direction: DOWN
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: "insurance-submit"

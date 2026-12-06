@@ -2,8 +2,11 @@
 // Staging API checks for CI. Never prints secret values.
 //   node scripts/e2e-api.mjs smoke              login as QA user + admin, assert the shapes the app relies on
 //   node scripts/e2e-api.mjs cleanup <email>    as admin, delete the throwaway signup user (and its submissions)
+//   node scripts/e2e-api.mjs snapshot <file>    save every bike's price and image ids before the flows run
+//   node scripts/e2e-api.mjs restore <file>     as admin, put back changed prices and delete images added since
 // Env: STAGING_API_URL, QA_USER_EMAIL, QA_USER_PASSWORD, QA_ADMIN_EMAIL, QA_ADMIN_PASSWORD
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const need = (k) => {
   // Plain Node script, not bundled by Expo, so dynamic env access is fine here.
@@ -89,11 +92,44 @@ async function cleanup(email) {
   console.log('cleanup: signup user deleted');
 }
 
+async function snapshot(file) {
+  if (!file) throw new Error('usage: snapshot <file>');
+  const r = await call('GET', '/bikes/');
+  assert.equal(r.status, 200, `/bikes/ returned ${r.status}`);
+  const snap = r.data.map((b) => ({ id: b.id, price: b.price, imageIds: b.images.map((i) => i.id) }));
+  writeFileSync(file, JSON.stringify(snap));
+  console.log(`snapshot: ${snap.length} bikes`);
+}
+
+async function restore(file) {
+  if (!file) throw new Error('usage: restore <file>');
+  const snap = JSON.parse(readFileSync(file, 'utf8'));
+  const token = await login('QA_ADMIN_EMAIL', 'QA_ADMIN_PASSWORD');
+  let fixed = 0;
+  for (const s of snap) {
+    const r = await call('GET', `/bikes/${s.id}`);
+    if (r.status !== 200) continue;
+    if (r.data.price !== s.price) {
+      const put = await call('PUT', `/bikes/${s.id}`, { token, body: { price: s.price } });
+      assert.equal(put.status, 200, `restore price returned ${put.status}`);
+      fixed++;
+    }
+    for (const img of r.data.images.filter((i) => !s.imageIds.includes(i.id))) {
+      const del = await call('DELETE', `/bikes/${s.id}/images/${img.id}`, { token });
+      assert.ok(del.status === 200 || del.status === 204, `delete image returned ${del.status}`);
+      fixed++;
+    }
+  }
+  console.log(`restore: ${fixed} change(s) reverted`);
+}
+
 const [mode, arg] = process.argv.slice(2);
 try {
   if (mode === 'smoke') await smoke();
   else if (mode === 'cleanup') await cleanup(arg);
-  else throw new Error('usage: e2e-api.mjs smoke | cleanup <email>');
+  else if (mode === 'snapshot') await snapshot(arg);
+  else if (mode === 'restore') await restore(arg);
+  else throw new Error('usage: e2e-api.mjs smoke | cleanup <email> | snapshot <file> | restore <file>');
 } catch (e) {
   console.error(`e2e-api ${mode}: ${e.message}`);
   process.exit(1);

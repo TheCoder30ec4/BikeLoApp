@@ -1,6 +1,7 @@
 appId: com.bikeLo.app
 ---
 # Requires QA_ADMIN_EMAIL / QA_ADMIN_PASSWORD (admin role on staging).
+# The workflow also snapshots and restores bikes via the API as a safety net.
 # Edits the first bike's price and restores it; adds one photo (fixture pushed to
 # /sdcard/Pictures by the workflow) and deletes that same photo. Works for any starting photo count < 6.
 - launchApp:
@@ -42,40 +43,11 @@ appId: com.bikeLo.app
       id: "bike-image-count"
     timeout: 20000
 
-# The new photo lands at index = current count ("3/6" -> 3).
+# 1. Photos: add one through the Android photo picker, then delete that same one.
+#    The new photo lands at index = current count ("3/6" -> 3).
 - copyTextFrom:
     id: "bike-image-count"
 - evalScript: ${output.newIdx = parseInt(maestro.copiedText, 10)}
-
-# Remember the current price so it can be restored at the end.
-- scrollUntilVisible:
-    element:
-      id: "bike-form-price"
-    direction: DOWN
-- copyTextFrom:
-    id: "bike-form-price"
-- evalScript: ${output.price = maestro.copiedText}
-- tapOn:
-    id: "bike-form-price"
-- eraseText: 20
-- inputText: "100000"
-- hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "bike-form-submit"
-    direction: DOWN
-- tapOn:
-    id: "bike-form-submit"
-- extendedWaitUntil:
-    visible:
-      id: "toast"
-    timeout: 10000
-
-# Add a photo through the Android photo picker (newest photo is first).
-- scrollUntilVisible:
-    element:
-      id: "bike-image-add"
-    direction: UP
 - tapOn:
     id: "bike-image-add"
 - extendedWaitUntil:
@@ -96,12 +68,6 @@ appId: com.bikeLo.app
     visible:
       id: "bike-image-delete-${output.newIdx}"
     timeout: 30000
-
-# Delete the photo just added.
-- scrollUntilVisible:
-    element:
-      id: "bike-image-delete-${output.newIdx}"
-    direction: RIGHT
 - tapOn:
     id: "bike-image-delete-${output.newIdx}"
 - tapOn:
@@ -111,11 +77,41 @@ appId: com.bikeLo.app
       id: "bike-image-delete-${output.newIdx}"
     timeout: 15000
 
-# Restore the original price.
+# 2. Price: remember it, save a new one (saving returns to the list).
 - scrollUntilVisible:
     element:
       id: "bike-form-price"
     direction: DOWN
+- copyTextFrom:
+    id: "bike-form-price"
+- evalScript: ${output.price = maestro.copiedText}
+- tapOn:
+    id: "bike-form-price"
+- eraseText: 20
+- inputText: "100000"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "bike-form-submit"
+    direction: DOWN
+- tapOn:
+    id: "bike-form-submit"
+- extendedWaitUntil:
+    visible:
+      id: "admin-bikes-list"
+    timeout: 20000
+
+# 3. Reopen: the new price was saved; put the original back.
+- tapOn:
+    id: "admin-bike-row-0"
+- scrollUntilVisible:
+    element:
+      id: "bike-form-price"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: "bike-form-price"
+    text: "100000"
 - tapOn:
     id: "bike-form-price"
 - eraseText: 20
@@ -129,5 +125,5 @@ appId: com.bikeLo.app
     id: "bike-form-submit"
 - extendedWaitUntil:
     visible:
-      id: "toast"
-    timeout: 10000
+      id: "admin-bikes-list"
+    timeout: 20000

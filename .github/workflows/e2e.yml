@@ -77,6 +77,11 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
+      - name: Snapshot staging bikes
+        env:
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+        run: node scripts/e2e-api.mjs snapshot "$RUNNER_TEMP/bikes-snapshot.json"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -111,6 +116,16 @@ jobs:
             maestro-report.xml
             /home/runner/.maestro/tests/**
           if-no-files-found: warn
+
+      - name: Restore staging bikes (prices and photos)
+        if: always()
+        env:
+          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+          QA_USER_EMAIL: ${{ secrets.QA_USER_EMAIL }}
+          QA_USER_PASSWORD: ${{ secrets.QA_USER_PASSWORD }}
+          QA_ADMIN_EMAIL: ${{ secrets.QA_ADMIN_EMAIL }}
+          QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
+        run: node scripts/e2e-api.mjs restore "$RUNNER_TEMP/bikes-snapshot.json"
 
       - name: Delete the throwaway signup user
         if: always()

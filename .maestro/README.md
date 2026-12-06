@@ -24,7 +24,7 @@ Fixtures live in `.maestro/fixtures/`: `rc_fixture.pdf` (insurance document) and
 
 Workflow: `.github/workflows/e2e.yml`. Jobs:
 - `api-smoke` (about 30 s): `node scripts/e2e-api.mjs smoke` logs in as both QA accounts and checks `/healthz`, `/bikes/` and `/users/me` (uuid ids, relative image urls, admin role).
-- `maestro`: builds the APK against staging, runs every flow on an emulator, then deletes the throwaway signup user (`qa+<run id>@example.com`) with `node scripts/e2e-api.mjs cleanup`.
+- `maestro`: builds the APK against staging and uploads it (`app-staging-apk`), snapshots every bike's price and photos, runs every flow on an emulator, restores any bike the flows changed (`e2e-api.mjs restore`, runs even if a flow fails), then deletes the throwaway signup user (`qa+<run id>@example.com`) with `node scripts/e2e-api.mjs cleanup`.
 
 Data left behind: the API has no delete endpoint for sell listings or insurance requests, so each run leaves one sell listing ("Maestro QA Bike") and one insurance request (MH12AB1234) under the QA user. `admin_edit_bike` restores the price it changes, and adds then deletes one photo.
 
