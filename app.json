@@ -21,9 +21,8 @@
     "android": {
       "package": "com.bikeLo.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#E10600",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "permissions": [
@@ -47,9 +46,10 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#121414",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#121414"
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#0E0E10"
           }
         }
       ],
