@@ -1,0 +1,39 @@
+appId: com.bikeLo.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-theme-dark"
+- tapOn:
+    id: "tab-home"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen"
+    timeout: 20000
+- takeScreenshot: dark-home
+- tapOn:
+    id: "tab-buy"
+- extendedWaitUntil:
+    visible:
+      id: "bike-list"
+    timeout: 20000
+- takeScreenshot: dark-buy
+- tapOn:
+    id: "bike-card-0"
+- extendedWaitUntil:
+    visible:
+      id: "bike-detail"
+    timeout: 20000
+- takeScreenshot: dark-detail
+- back
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-login"
+- extendedWaitUntil:
+    visible:
+      id: "login-email"
+    timeout: 20000
+- takeScreenshot: dark-login

@@ -1,0 +1,22 @@
+appId: com.bikeLo.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-buy"
+- extendedWaitUntil:
+    visible:
+      id: "bike-list"
+    timeout: 20000
+- assertVisible:
+    id: "bike-card-0"
+- assertVisible:
+    id: "bike-price"
+    text: "₹ .+ ?/-"
+- tapOn:
+    id: "bike-card-0"
+- extendedWaitUntil:
+    visible:
+      id: "bike-detail-image"
+    timeout: 20000
+- back

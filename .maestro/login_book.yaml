@@ -1,0 +1,45 @@
+appId: com.bikeLo.app
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "tab-profile"
+- tapOn:
+    id: "profile-login"
+- tapOn:
+    id: "login-email"
+- inputText: "${QA_USER_EMAIL}"
+- tapOn:
+    id: "login-password"
+- inputText: "${QA_USER_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "profile-signout"
+    timeout: 20000
+- tapOn:
+    id: "tab-buy"
+- extendedWaitUntil:
+    visible:
+      id: "bike-list"
+    timeout: 20000
+- tapOn:
+    id: "bike-card-0"
+- extendedWaitUntil:
+    visible:
+      id: "bike-detail"
+    timeout: 20000
+- tapOn:
+    id: "book-button"
+- extendedWaitUntil:
+    visible:
+      id: "lead-sheet"
+    timeout: 10000
+- tapOn:
+    id: "lead-submit"
+- extendedWaitUntil:
+    visible:
+      id: "toast"
+    timeout: 10000

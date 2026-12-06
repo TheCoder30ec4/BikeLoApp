@@ -41,4 +41,13 @@ app-example
 # generated native folders
 /ios
 /android
-package-lock.json
+
+# env (secrets never belong here; see .env.example)
+.env
+
+# editor and local tooling
+.vscode/
+.expo-shared/
+
+# test coverage
+coverage/

@@ -1,0 +1,4201 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "2TruePrice API",
+    "version": "1.0.0-m1",
+    "description": "Target M1 contract (source of truth for T4 api, T5 api-domain, T6 web, platform, release). Base URL is environment-specific (Coolify-generated sslip.io URL first, custom domain later); see docs/contracts/env.md. Auth: 'Authorization: Bearer <access_token>'. A user with is_verified=false or status=inactive gets 403 on every authenticated route. Errors: every non-2xx body is {\"detail\": string} (429 included: slowapi default handler must be replaced), except 422 which keeps FastAPI's validation array. Rate limits (x-rate-limit) are per real client IP resolved from X-Forwarded-For via uvicorn --proxy-headers with FORWARDED_ALLOW_IPS. Emails are lowercased on input everywhere. Trailing slashes: paths below are exact; the web client must use them verbatim (FastAPI redirect_slashes would 307 otherwise). x-auth values: public | user (verified, active) | admin | owner-or-admin."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "local"
+    },
+    {
+      "url": "{apiBaseUrl}",
+      "description": "staging/production (Coolify)",
+      "variables": {
+        "apiBaseUrl": {
+          "default": "https://api.2trueprice.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "meta"
+    },
+    {
+      "name": "auth"
+    },
+    {
+      "name": "admin"
+    },
+    {
+      "name": "users"
+    },
+    {
+      "name": "bikes"
+    },
+    {
+      "name": "spare-parts"
+    },
+    {
+      "name": "sell-bikes"
+    },
+    {
+      "name": "sell-listings"
+    },
+    {
+      "name": "leads"
+    },
+    {
+      "name": "static"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "API banner",
+        "operationId": "root",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Banner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Root"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Liveness + DB readiness",
+        "operationId": "healthz",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DB unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        },
+        "description": "No auth, no rate limit. Runs SELECT 1. Used by Coolify healthcheck and CD smoke tests. Response 503 body: {\"status\":\"degraded\",\"db\":\"error\"}."
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register (unverified) and send OTP",
+        "operationId": "signup",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "201": {
+            "description": "Created; OTP emailed. No tokens until verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream notification service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Creates user with is_verified=false, sends OTP via the configured mailer BEFORE commit (if OTP send fails -> 502 and no user row persists). Duplicate email -> 400 'User already exists with this email'. Client then navigates to /verify-otp?email=...",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "5/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in (verified users only)",
+        "operationId": "login",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Email lowercased. Constant-time: unknown email still runs a bcrypt verify. 401 'Invalid credentials'; 403 'Account is inactive'; 403 'User not verified' (client should offer /verify-otp + resend).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "5/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Rotate refresh token",
+        "operationId": "refresh",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "New token pair; old refresh token revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Rotation under SELECT ... FOR UPDATE. Reusing an already-revoked token revokes ALL of that user's refresh tokens (reuse detection) and returns 401.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "20/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revoke refresh token",
+        "operationId": "logout",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "204": {
+            "description": "Revoked (also 204 if token unknown/already revoked: idempotent)"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "No access token required. Client must also discard its stored tokens.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "20/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Current user (token principal)",
+        "operationId": "authMe",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMe"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify-otp": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Verify signup OTP",
+        "operationId": "verifyOtp",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "'User successfully verified' or 'User is already verified'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream notification service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "The only OTP verification path for the browser. The backend verifies the code itself. 400 'Invalid or expired OTP' (also for unknown email: no enumeration). After success the client logs in via /auth/login.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyOTPRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "10/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/resend-otp": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Resend signup OTP",
+        "operationId": "resendOtp",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "202": {
+            "description": "Uniform response regardless of whether the email exists or is already verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream notification service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "NEW. Response message: 'If the account exists and is unverified, a new code has been sent'.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendOTPRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "3/minute;10/hour",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Send password-reset OTP",
+        "operationId": "forgotPassword",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Uniform message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream notification service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Always 'If the email exists, a reset link will be sent' (no enumeration).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "3/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Reset password with OTP",
+        "operationId": "resetPassword",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "'Password successfully reset'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "400 'Invalid or expired OTP' for bad OTP AND unknown email (uniform). Revokes all the user's refresh tokens on success.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "5/minute",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/auth/swagger-token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "OAuth2 password form for Swagger UI",
+        "operationId": "swaggerToken",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "include_in_schema=False in FastAPI; listed here for completeness. Same rules as /auth/login.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "email"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "5/minute",
+          "key": "client-ip"
+        },
+        "x-internal": true
+      }
+    },
+    "/auth/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List all users (with created_at)",
+        "operationId": "authAdminListUsers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/admin/users/{user_id}/role": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change a user's role",
+        "operationId": "authAdminUpdateRole",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Updated user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "409 if it would demote the last active admin.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "User id"
+          }
+        ]
+      }
+    },
+    "/users/me": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Own profile",
+        "operationId": "getMe",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Update own profile",
+        "operationId": "updateMe",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateDTO"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Delete own account",
+        "operationId": "deleteMe",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "'User account permanently deleted'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 if caller is the last active admin."
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List users",
+        "operationId": "listUsers",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Users",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponseDTO"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create user (is_verified=true)",
+        "operationId": "createUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateDTO"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update any user",
+        "operationId": "updateUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserUpdateDTO"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "User id"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete any user",
+        "operationId": "deleteUser",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "'User successfully deleted'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "409 if target is the last active admin.",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "User id"
+          }
+        ]
+      }
+    },
+    "/bikes/": {
+      "get": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Public bike catalog",
+        "operationId": "listBikes",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Bikes, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BikeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "PUBLIC since M1 (no Authorization header needed). Ads (is_ad=true) included; client filters.",
+        "x-rate-limit": {
+          "limit": "120/minute",
+          "key": "client-ip"
+        }
+      },
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Create bike with up to 6 images",
+        "operationId": "createBike",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported upload type (magic-byte check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "Files are written after the row is flushed; on commit failure written files are deleted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBikeForm"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bikes/{bike_id}": {
+      "get": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Public bike detail",
+        "operationId": "getBike",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Bike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "NEW, PUBLIC. 404 'Bike not found'.",
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bike public id (uuid)"
+          }
+        ],
+        "x-rate-limit": {
+          "limit": "120/minute",
+          "key": "client-ip"
+        }
+      },
+      "put": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Partial update bike",
+        "operationId": "updateBike",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBikeRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bike public id (uuid)"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Delete bike and its images",
+        "operationId": "deleteBike",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "DB row deleted and committed first, then files removed (best effort).",
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bike public id (uuid)"
+          }
+        ]
+      }
+    },
+    "/spare-parts/": {
+      "get": {
+        "tags": [
+          "spare-parts"
+        ],
+        "summary": "Public spare-part catalog",
+        "operationId": "listSpareParts",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Parts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SparePartResponse"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "PUBLIC since M1.",
+        "x-rate-limit": {
+          "limit": "120/minute",
+          "key": "client-ip"
+        }
+      },
+      "post": {
+        "tags": [
+          "spare-parts"
+        ],
+        "summary": "Create spare part with up to 5 images",
+        "operationId": "createSparePart",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparePartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported upload type (magic-byte check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSparePartForm"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spare-parts/{part_id}": {
+      "get": {
+        "tags": [
+          "spare-parts"
+        ],
+        "summary": "Public spare part detail",
+        "operationId": "getSparePart",
+        "security": [],
+        "x-auth": "public",
+        "description": "PUBLIC. 404 'Spare part not found'.",
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Spare part public id (uuid)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Spare part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparePartResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "120/minute",
+          "key": "client-ip"
+        }
+      },
+      "put": {
+        "tags": [
+          "spare-parts"
+        ],
+        "summary": "Update spare part (multipart)",
+        "operationId": "updateSparePart",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparePartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported upload type (magic-byte check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSparePartForm"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Spare part public id (uuid)"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "spare-parts"
+        ],
+        "summary": "Delete spare part",
+        "operationId": "deleteSparePart",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "parameters": [
+          {
+            "name": "part_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Spare part public id (uuid)"
+          }
+        ]
+      }
+    },
+    "/sell-bikes/": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List sell-bike submissions",
+        "operationId": "listSellBikes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total rows matching, ignoring limit/offset",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellBikeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "NEW. Admin only, paginated.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "sell-bikes"
+        ],
+        "summary": "Insurance quote request",
+        "description": "Insurance quote request (GET INSURED form). New vehicle: ex_showroom + invoice. Used vehicle: registration_no + rc_card. Emails the company inbox (document attached) and confirms to the user.",
+        "operationId": "createSellBike",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellBikeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported upload type (magic-byte check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Documents are stored under UPLOAD_DIR/sell_bikes/{id}/ which is NOT mounted under /static.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSellBikeForm"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sell-bikes/{sell_bike_id}/documents/{kind}": {
+      "get": {
+        "tags": [
+          "sell-bikes"
+        ],
+        "summary": "Download RC card or invoice",
+        "operationId": "getSellBikeDocument",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "owner-or-admin",
+        "responses": {
+          "200": {
+            "description": "File bytes",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "inline; filename=..."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "NEW. Owner (sell_bike.user_id == caller) or admin. 403 otherwise; 404 if submission or document missing. Browser must fetch with Authorization header (blob), not <a href>.",
+        "parameters": [
+          {
+            "name": "sell_bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Sell-bike submission id"
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "invoice",
+                "rc_card"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/sell-listings/": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List sell listings",
+        "operationId": "listSellListings",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total rows matching, ignoring limit/offset",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellListingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        },
+        "description": "NEW. Admin only, paginated.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "sell-listings"
+        ],
+        "summary": "Submit a simple sell listing",
+        "operationId": "createSellListing",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "200": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellListingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellListingRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/leads/capture": {
+      "post": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Submit a lead for a bike or spare part",
+        "operationId": "captureLead",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "user",
+        "responses": {
+          "202": {
+            "description": "Accepted; mails are sent in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin, or not owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream notification service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Upstream notification service timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Message: 'Thanks, our team will contact you shortly'. 502 'Notification service is currently unavailable', 504 'Notification service timed out. Please try again.'",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadCaptureRequest"
+              }
+            }
+          }
+        },
+        "x-rate-limit": {
+          "limit": "5/minute;30/day",
+          "key": "client-ip"
+        }
+      }
+    },
+    "/static/bikes/{path}": {
+      "get": {
+        "tags": [
+          "static"
+        ],
+        "summary": "Public bike image",
+        "operationId": "staticBikeImage",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Image",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "description": "Public static files from UPLOAD_DIR (persistent volume /app/uploads). Only /static/bikes/** and /static/spare_parts/** are served; /static/sell_bikes/** returns 404 since M1.",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "{bike_id}/{filename}"
+          }
+        ]
+      }
+    },
+    "/static/spare_parts/{path}": {
+      "get": {
+        "tags": [
+          "static"
+        ],
+        "summary": "Public spare-part image",
+        "operationId": "staticSparePartImage",
+        "security": [],
+        "x-auth": "public",
+        "responses": {
+          "200": {
+            "description": "Image",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        },
+        "description": "Public static files from UPLOAD_DIR (persistent volume /app/uploads). Only /static/bikes/** and /static/spare_parts/** are served; /static/sell_bikes/** returns 404 since M1.",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "{part_id}/{filename}"
+          }
+        ]
+      }
+    },
+    "/bikes/{bike_id}/images": {
+      "post": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Add bike images (multipart)",
+        "operationId": "addBikeImages",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "description": "Append image_1..image_n (magic-byte and size checked like create). Total after adding must be <= 6, else 400 'A bike can have at most 6 images'. Ads keep exactly one image (400). Returns the updated bike.",
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bike public id (uuid)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "patternProperties": {
+                  "^image_[0-9]+$": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated bike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Would exceed 6 images, or bike is an ad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bike not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported upload type (magic-byte check)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/bikes/{bike_id}/images/{image_id}": {
+      "delete": {
+        "tags": [
+          "bikes"
+        ],
+        "summary": "Delete one bike image",
+        "operationId": "deleteBikeImage",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-auth": "admin",
+        "description": "404 if the image is not this bike's. 400 if it is the last image (a bike keeps at least one). File is removed after the DB commit. Returns the updated bike.",
+        "parameters": [
+          {
+            "name": "bike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Bike public id (uuid)"
+          },
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Image id (int, scoped to the bike)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated bike",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Last remaining image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (inactive, unverified, not admin)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bike or image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token TTL ACCESS_TOKEN_EXPIRE_MINUTES (default 60). On 401 the web client calls /auth/refresh once and retries."
+      }
+    },
+    "responses": {
+      "ValidationError": {
+        "description": "Validation error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/HTTPValidationError"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Uniform error body for every non-2xx response except 422."
+      },
+      "ValidationErrorItem": {
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "properties": {
+          "loc": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          "msg": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "HTTPValidationError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationErrorItem"
+            }
+          }
+        },
+        "description": "FastAPI's default 422 body (only exception to the {detail: string} rule)."
+      },
+      "Message": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "db"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ]
+          },
+          "db": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "status": "ok",
+            "db": "ok"
+          }
+        ]
+      },
+      "Root": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          }
+        }
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "password",
+          "phone"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Normalised to lowercase server-side"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "description": "Max 72 BYTES (UTF-8), bcrypt limit; >72 bytes -> 422"
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 20
+          }
+        }
+      },
+      "SignupResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "email"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "examples": [
+              "Account created. Check your email for the verification code."
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Lowercased email the OTP was sent to"
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "LogoutRequest": {
+        "type": "object",
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "TokenResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "refresh_token",
+          "token_type"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer"
+          }
+        }
+      },
+      "VerifyOTPRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "verify-otp"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "verify-otp": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 10,
+            "description": "Wire name is 'verify-otp' (alias). 'verify_otp' is also accepted (populate_by_name)."
+          }
+        }
+      },
+      "ResendOTPRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ForgotPasswordRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "verify-otp",
+          "new_password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "verify-otp": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 10
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72,
+            "description": "Max 72 bytes"
+          }
+        }
+      },
+      "AuthMe": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "role",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "role",
+          "status",
+          "is_verified",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "is_verified": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateRoleRequest": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        }
+      },
+      "UserResponseDTO": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "role",
+          "status",
+          "is_verified"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          },
+          "is_verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserUpdateDTO": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "description": "Partial; omit a field to leave it unchanged. Explicit null -> 422.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 20
+          }
+        }
+      },
+      "UserCreateDTO": {
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "password",
+          "phone"
+        ],
+        "description": "Admin-created users are created with is_verified=true.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 20
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ],
+            "default": "user"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "default": "active"
+          }
+        }
+      },
+      "AdminUserUpdateDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Partial; explicit null -> 422. Demoting/deactivating the last active admin -> 409.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 20
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ]
+          }
+        }
+      },
+      "BikeImageResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string",
+            "description": "Root-relative public path, e.g. /static/bikes/12/abc.jpg; prefix with API base URL"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BikeResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "make",
+          "model_name",
+          "year",
+          "km_driven",
+          "ownership",
+          "price",
+          "insurance",
+          "is_new",
+          "description",
+          "is_ad",
+          "image_count",
+          "created_at",
+          "updated_at",
+          "images"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Public id (uuid); the integer primary key is never exposed"
+          },
+          "make": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "km_driven": {
+            "type": "integer"
+          },
+          "ownership": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "number"
+          },
+          "insurance": {
+            "type": "boolean"
+          },
+          "is_new": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_ad": {
+            "type": "boolean"
+          },
+          "image_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BikeImageResponse"
+            },
+            "maxItems": 6
+          }
+        }
+      },
+      "CreateBikeForm": {
+        "type": "object",
+        "required": [
+          "model_name"
+        ],
+        "properties": {
+          "make": {
+            "type": "string",
+            "default": ""
+          },
+          "model_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "default": ""
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100,
+            "default": 2022
+          },
+          "km_driven": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "ownership": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "insurance": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "false"
+          },
+          "is_new": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "false"
+          },
+          "ads": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "false",
+            "description": "Maps to BikeResponse.is_ad"
+          },
+          "image_1": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_2": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_3": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_4": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_5": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_6": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          }
+        }
+      },
+      "UpdateBikeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Partial; omitted fields unchanged. Explicit null is rejected (422) for every field except description (null clears it).",
+        "properties": {
+          "make": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "km_driven": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ownership": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "insurance": {
+            "type": "boolean"
+          },
+          "is_new": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_ad": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SparePartImageResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string",
+            "description": "Root-relative public path, e.g. /static/spare_parts/3/abc.png"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SparePartResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "brand",
+          "compatible_models",
+          "price",
+          "condition",
+          "description",
+          "is_available",
+          "image_count",
+          "created_at",
+          "updated_at",
+          "images"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Public id (uuid); the integer primary key is never exposed"
+          },
+          "name": {
+            "type": "string"
+          },
+          "brand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compatible_models": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": "number"
+          },
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_available": {
+            "type": "boolean"
+          },
+          "image_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SparePartImageResponse"
+            },
+            "maxItems": 5
+          }
+        }
+      },
+      "CreateSparePartForm": {
+        "type": "object",
+        "required": [
+          "name",
+          "price"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "brand": {
+            "type": "string"
+          },
+          "compatible_models": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "condition": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "is_available": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "true"
+          },
+          "image_1": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_2": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_3": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_4": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_5": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          }
+        }
+      },
+      "UpdateSparePartForm": {
+        "type": "object",
+        "description": "All fields optional; omitted fields unchanged. Supplied images are appended (total max 5).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "brand": {
+            "type": "string"
+          },
+          "compatible_models": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "condition": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "is_available": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ]
+          },
+          "image_1": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_2": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_3": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_4": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          },
+          "image_5": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "image/jpeg",
+            "description": "JPEG or PNG (validated by magic bytes), max 5 MB streamed"
+          }
+        }
+      },
+      "SellBikeResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "vehicle_type",
+          "registration_no",
+          "brand",
+          "model",
+          "year",
+          "ex_showroom",
+          "invoice_url",
+          "rc_card_url",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "vehicle_type": {
+            "type": "string",
+            "enum": [
+              "new",
+              "existing"
+            ]
+          },
+          "registration_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brand": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "ex_showroom": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "invoice_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "M1: protected API path '/sell-bikes/{id}/documents/invoice' (NOT /static). Fetch with Bearer token."
+          },
+          "rc_card_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "M1: protected API path '/sell-bikes/{id}/documents/rc_card' (NOT /static). Fetch with Bearer token."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateSellBikeForm": {
+        "type": "object",
+        "required": [
+          "vehicle_type",
+          "brand",
+          "model",
+          "year"
+        ],
+        "properties": {
+          "vehicle_type": {
+            "type": "string",
+            "enum": [
+              "new",
+              "existing"
+            ]
+          },
+          "registration_no": {
+            "type": "string",
+            "default": "",
+            "description": "Required when vehicle_type=existing"
+          },
+          "brand": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "ex_showroom": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Required when vehicle_type=new"
+          },
+          "invoice": {
+            "type": "string",
+            "format": "binary",
+            "description": "Invoice (new vehicles). PDF, JPEG or PNG (magic-byte validated), max 10 MB streamed"
+          },
+          "rc_card": {
+            "type": "string",
+            "format": "binary",
+            "description": "RC card (used vehicles). PDF, JPEG or PNG (magic-byte validated), max 10 MB streamed"
+          }
+        }
+      },
+      "SellListingRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "year",
+          "no_of_owners",
+          "insurance_available",
+          "finance_hypothecation",
+          "original_rc_available"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "no_of_owners": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "insurance_available": {
+            "type": "boolean"
+          },
+          "finance_hypothecation": {
+            "type": "boolean"
+          },
+          "original_rc_available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SellListingResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "model",
+          "year",
+          "no_of_owners",
+          "insurance_available",
+          "finance_hypothecation",
+          "original_rc_available",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "user_id": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "no_of_owners": {
+            "type": "integer"
+          },
+          "insurance_available": {
+            "type": "boolean"
+          },
+          "finance_hypothecation": {
+            "type": "boolean"
+          },
+          "original_rc_available": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LeadCaptureRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "phone"
+        ],
+        "additionalProperties": false,
+        "description": "Structured lead. Exactly one of bike_id or part_id (else 422). Server renders the email from fixed templates (all values HTML-escaped) and queues it in the background to COMPANY_LEAD_INBOX plus a confirmation to the requester. Client-supplied HTML, subject or recipient fields are rejected (422).",
+        "properties": {
+          "bike_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Must exist, else 404. Exactly one of bike_id/part_id."
+          },
+          "part_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Spare part id; must exist, else 404. Exactly one of bike_id/part_id."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 20
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          }
+        }
+      }
+    }
+  }
+}
