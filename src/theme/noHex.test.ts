@@ -6,8 +6,6 @@ const ROOT = path.resolve(__dirname, '../..');
 // The root components/ dir is legacy code that is being replaced by src/components.
 export const LEGACY_PENDING: string[] = [
   // Milestone B rewrites these (admin, sell, insurance, legacy forms); then delete the list.
-  'app/(tabs)/insurance.tsx',
-  'app/(tabs)/sell.tsx',
   'app/admin/add-part.tsx',
   'app/admin/dashboard.tsx',
   'app/admin/edit-part/[id].tsx',
